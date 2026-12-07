@@ -19,6 +19,7 @@ import {
   MncCapabilitiesGrid,
   SpecialtiesCoverageSection,
 } from '@/components/HomeShowcaseSections';
+import { InteractiveCarePlatformSuite } from '@/components/InteractiveShowcaseTools';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -43,7 +44,7 @@ export function LandingDiscoveryPage() {
   return (
     <div className="flex min-w-0 flex-col overflow-x-clip">
       {/* MNC Flagship Hero Section */}
-      <section className="clinical-grid-bg relative overflow-hidden border-b bg-gradient-to-br from-primary/10 via-background to-background">
+      <section className="clinical-grid-bg relative overflow-hidden border-b bg-gradient-to-br from-primary/10 via-background/55 to-background/25">
         <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 py-10 sm:px-6 lg:grid-cols-12 lg:py-14">
           <div className="flex min-w-0 flex-col gap-5 lg:col-span-7">
             <div className="flex flex-wrap items-center gap-2">
@@ -196,17 +197,20 @@ export function LandingDiscoveryPage() {
             isLoadingAnalytics={doctorAnalyticsQuery.isLoading}
           />
           <CompanyAboutOverviewBand />
+          <InteractiveCarePlatformSuite allowDoctorNavigation={false} />
           <EnterpriseTrustSection allowDoctorNavigation={false} />
         </>
       ) : isAdmin ? (
         <>
           <AdminHomeWorkspace />
           <CompanyAboutOverviewBand />
+          <InteractiveCarePlatformSuite allowDoctorNavigation={false} />
           <EnterpriseTrustSection allowDoctorNavigation={false} />
         </>
       ) : (
         <>
           <CompanyAboutOverviewBand />
+          <InteractiveCarePlatformSuite allowDoctorNavigation={allowDoctorNavigation} />
           <CompanyHowItWorksSection isLoggedInPatient={isPatient} showPatientActions={isPatient} />
           <SpecialtiesCoverageSection allowDoctorNavigation={allowDoctorNavigation} />
           <EnterpriseTrustSection allowDoctorNavigation={allowDoctorNavigation} />

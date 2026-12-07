@@ -22,7 +22,9 @@ import {
   UserCircle2,
   Wallet,
 } from 'lucide-react';
+import { motion, useScroll, useSpring } from 'framer-motion';
 import { toast } from 'sonner';
+import { CommandJumpDialog } from '@/components/CommandJumpDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -117,6 +119,12 @@ export function Navbar() {
   const displayTimezone = useUiStore((s) => s.displayTimezone);
   const setDisplayTimezone = useUiStore((s) => s.setDisplayTimezone);
   const logoutMutation = useLogoutMutation();
+  const { scrollYProgress } = useScroll();
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 260,
+    damping: 32,
+    restDelta: 0.001,
+  });
 
   const browserTz = getBrowserTimezone();
   const hasBrowserTz = COMMON_TIMEZONES.some((tz) => tz.value === browserTz);
@@ -180,6 +188,7 @@ export function Navbar() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <CommandJumpDialog />
           <div className="hidden items-center sm:flex">
             <Select value={displayTimezone} onValueChange={setDisplayTimezone}>
               <SelectTrigger
@@ -322,6 +331,13 @@ export function Navbar() {
           )}
         </div>
       </div>
+
+      {/* Scroll-linked reading depth indicator */}
+      <motion.div
+        aria-hidden="true"
+        style={{ scaleX: smoothProgress, transformOrigin: 'left' }}
+        className="from-primary via-cyan-500 to-emerald-500 h-[2px] w-full bg-gradient-to-r opacity-75"
+      />
 
       {/* Responsive mobile navigation bar */}
       <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5 md:hidden">

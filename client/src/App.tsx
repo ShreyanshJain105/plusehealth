@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Home, ShieldAlert, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
+import { AmbientClinicalBackdrop } from '@/components/AmbientClinicalBackdrop';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { Footer } from '@/components/Footer';
 import { Navbar } from '@/components/Navbar';
@@ -188,19 +189,20 @@ export function App() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <div className="bg-background text-foreground flex min-h-screen flex-col">
+          <div className="bg-background text-foreground relative flex min-h-screen flex-col">
+            <AmbientClinicalBackdrop />
             <Navbar />
             {!isOnline && (
               <div
                 role="status"
                 aria-live="polite"
-                className="flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
+                className="relative z-10 flex items-center justify-center gap-2 border-b bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
               >
                 <WifiOff className="size-3.5 shrink-0" />
                 You appear to be offline. Live slot locks and PulsePay checkout require an active connection.
               </div>
             )}
-            <main className="flex-1">
+            <main className="relative z-10 flex-1">
               <React.Suspense fallback={<RouteSkeletonFallback />}>
                 <Routes>
                   <Route path="/" element={<LandingDiscoveryPage />} />

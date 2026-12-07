@@ -21,6 +21,7 @@ import {
 import { toast } from 'sonner';
 import { BookingModal } from '@/components/BookingModal';
 import { DoctorDetailDialog } from '@/components/DoctorDetailDialog';
+import { Spatial3DCard } from '@/components/Spatial3DCard';
 import { UserAvatar } from '@/components/UserAvatar';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -442,7 +443,8 @@ export function FindDoctorsPage() {
                     delay: shouldReduceMotion ? 0 : Math.min(idx * 0.04, 0.24),
                   }}
                 >
-                  <Card className="flex h-full flex-col justify-between transition-shadow hover:shadow-md">
+                  <Spatial3DCard maxTiltDeg={3.5} glareOpacity={0.1}>
+                    <Card className="glass-surface flex h-full flex-col justify-between transition-shadow hover:shadow-lg">
                     <CardHeader className="flex flex-row items-start justify-between gap-3">
                       <div className="flex items-start gap-3">
                         <UserAvatar
@@ -545,6 +547,7 @@ export function FindDoctorsPage() {
                       </Button>
                     </CardFooter>
                   </Card>
+                  </Spatial3DCard>
                 </motion.div>
               );
             })}

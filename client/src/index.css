@@ -3,7 +3,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f6f9fb;
+  --background: #f4f8fb;
   --foreground: #0c1726;
   --card: #ffffff;
   --card-foreground: #0c1726;
@@ -19,7 +19,7 @@
   --accent-foreground: #0f524c;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --border: #dde6ee;
+  --border: #d8e3ec;
   --input: #d2dee8;
   --ring: #0f766e;
   --radius: 0.75rem;
@@ -27,13 +27,14 @@
   --clinical-emerald: #059669;
   --clinical-amber: #d97706;
   --clinical-cyan: #0891b2;
+  --clinical-indigo: #4f46e5;
   --clinical-rose: #e11d48;
 }
 
 .dark {
-  --background: #080e17;
+  --background: #060b14;
   --foreground: #edf3f8;
-  --card: #0f1724;
+  --card: #0d1522;
   --card-foreground: #edf3f8;
   --popover: #111b2a;
   --popover-foreground: #edf3f8;
@@ -41,24 +42,26 @@
   --primary-foreground: #042f2e;
   --secondary: #162334;
   --secondary-foreground: #cfe6e4;
-  --muted: #152030;
-  --muted-foreground: #8ea1b7;
+  --muted: #141f2f;
+  --muted-foreground: #94a8be;
   --accent: #122c30;
   --accent-foreground: #5eead4;
   --destructive: #ef4444;
   --destructive-foreground: #ffffff;
-  --border: #1e2c3f;
+  --border: #1e2d42;
   --input: #233349;
   --ring: #2dd4bf;
 
   --clinical-emerald: #34d399;
   --clinical-amber: #fbbf24;
   --clinical-cyan: #22d3ee;
+  --clinical-indigo: #818cf8;
   --clinical-rose: #fb7185;
 }
 
 @theme inline {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-background: var(--background);
@@ -97,22 +100,141 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+  }
+
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
 }
 
-/* Subtle clinical glass surface */
+/* Multi-layered spatial glass surfaces & architectural backdrop */
 .glass-header {
-  background: color-mix(in srgb, var(--card) 82%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: color-mix(in srgb, var(--card) 76%, transparent);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+.glass-surface {
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
 }
 
 .clinical-grid-bg {
-  background-image: radial-gradient(
-    color-mix(in srgb, var(--primary) 12%, transparent) 1px,
-    transparent 1px
-  );
-  background-size: 24px 24px;
+  background-image:
+    radial-gradient(
+      900px 420px at 10% -10%,
+      color-mix(in srgb, var(--primary) 16%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      760px 380px at 92% 15%,
+      color-mix(in srgb, var(--clinical-cyan) 14%, transparent),
+      transparent 68%
+    ),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--primary) 6%, transparent) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--primary) 6%, transparent) 1px,
+      transparent 1px
+    );
+  background-size:
+    100% 100%,
+    100% 100%,
+    36px 36px,
+    36px 36px;
+}
+
+/* Genuine 3D perspective stage utilities */
+.spatial-stage {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.depth-layer-1 {
+  transform: translateZ(16px);
+}
+
+.depth-layer-2 {
+  transform: translateZ(28px);
+}
+
+.depth-layer-3 {
+  transform: translateZ(42px);
+}
+
+@keyframes aurora-drift-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -4%, 0) scale(1.06);
+  }
+}
+
+@keyframes aurora-drift-reverse {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-4%, 3%, 0) scale(1.08);
+  }
+}
+
+@keyframes ecg-flow {
+  0% {
+    stroke-dashoffset: 320;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes float-orbital-y {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 32px);
+  }
+  50% {
+    transform: translate3d(0, -7px, 38px);
+  }
+}
+
+.animate-aurora-slow {
+  animation: aurora-drift-slow 18s ease-in-out infinite;
+}
+
+.animate-aurora-reverse {
+  animation: aurora-drift-reverse 22s ease-in-out infinite;
+}
+
+.animate-ecg-flow {
+  stroke-dasharray: 320;
+  animation: ecg-flow 3.8s linear infinite;
+}
+
+.animate-float-orbital {
+  animation: float-orbital-y 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-slow,
+  .animate-aurora-reverse,
+  .animate-ecg-flow,
+  .animate-float-orbital {
+    animation: none !important;
+  }
 }

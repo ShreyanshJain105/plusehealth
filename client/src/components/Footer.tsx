@@ -60,7 +60,7 @@ export function Footer() {
         ];
 
   return (
-    <footer className="bg-card/70 mt-14 border-t">
+    <footer className="glass-surface relative z-10 mt-14 border-t">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Live Telemetry */}
