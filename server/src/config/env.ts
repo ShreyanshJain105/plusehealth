@@ -23,6 +23,9 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v === undefined ? process.env.NODE_ENV === 'production' : v === 'true')),
+  COOKIE_SAME_SITE: z
+    .enum(['lax', 'strict', 'none'])
+    .optional(),
   SERVE_CLIENT: z
     .string()
     .optional()

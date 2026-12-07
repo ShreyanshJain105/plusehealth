@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { PaymentReceiptDialog } from '@/components/PaymentReceiptDialog';
 import { AppointmentStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
+import { resolveBackendPath } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -574,7 +575,11 @@ export function DoctorEarningsPanel({
                             </Button>
                           ) : entry.receiptPdfUrl ? (
                             <Button asChild size="sm" variant="outline" className="h-7 px-2 text-xs">
-                              <a href={entry.receiptPdfUrl} target="_blank" rel="noopener noreferrer">
+                              <a
+                                href={resolveBackendPath(entry.receiptPdfUrl)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
                                 PDF
                               </a>
                             </Button>

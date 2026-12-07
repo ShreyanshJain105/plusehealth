@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, Lock, ShieldCheck, UserCircle2 } from 'lucide-react';
+import { getHealthzUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 
@@ -17,7 +18,7 @@ export function Footer() {
   const healthQuery = useQuery<HealthSummary | null>({
     queryKey: ['system-health'],
     queryFn: async () => {
-      const response = await fetch('/healthz', { credentials: 'same-origin' });
+      const response = await fetch(getHealthzUrl());
       const payload = (await response.json().catch(() => null)) as {
         data?: HealthSummary;
       } | null;

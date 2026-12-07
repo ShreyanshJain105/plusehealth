@@ -43,7 +43,36 @@ export function registerAuthCallbacks(callbacks: {
   onSessionInvalidated = callbacks.onSessionInvalidated;
 }
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
+export function normalizeApiBaseUrl(raw?: string): string {
+  const trimmed = (raw || '/api').trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '/api') return '/api';
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`;
+  }
+  return trimmed;
+}
+
+export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
+
+export function getBackendOrigin(): string {
+  if (/^https?:\/\//i.test(API_BASE_URL)) {
+    return new URL(API_BASE_URL).origin;
+  }
+  return '';
+}
+
+export function getHealthzUrl(): string {
+  const origin = getBackendOrigin();
+  return origin ? `${origin}/healthz` : '/healthz';
+}
+
+export function resolveBackendPath(pathOrUrl: string): string {
+  if (!pathOrUrl) return '';
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  const origin = getBackendOrigin();
+  const normalized = pathOrUrl.startsWith('/') ? pathOrUrl : `/${pathOrUrl}`;
+  return origin ? `${origin}${normalized}` : normalized;
+}
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

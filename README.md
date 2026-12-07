@@ -134,9 +134,8 @@ stateDiagram-v2
 ```text
 plusehealth/
 ├── .gitignore                                    # Ignores node_modules, dist, .env secrets, logs
-├── package.json                                  # Root scripts (dev, build, build:render, start, test, seed)
-├── render.yaml                                   # Render Blueprint IaC (one-click cloud web service)
-├── README.md                                     # MNC architecture, API & deployment guide
+├── package.json                                  # Root workspace convenience scripts (dev, build, test, seed)
+├── README.md                                     # MNC architecture, API & split Render deployment guide
 ├── MEMORY.md                                     # Persistent engineering session memory
 ├── shared/
 │   ├── contracts.ts                              # Canonical TypeScript DTO contracts
@@ -275,37 +274,67 @@ All API responses return normalized envelopes:
 
 ## Deploying to Render (Production Cloud Guide)
 
-This repository includes [render.yaml](file:///S:/doctor/render.yaml) configured for a unified **Single-Origin Node.js Web Service** (Express serves `/api/*`, `/healthz`, and the built React 19 static bundle from `client/dist`), which keeps HttpOnly authentication cookies strictly first-party (`SameSite=Lax; Secure`) across all browsers.
+PulseHealth deploys cleanly as **two dedicated Render services** from the same GitHub repository (`ShreyanshJain105/plusehealth`):
+1. **Backend Web Service** (`Root Directory: server`) — Node.js Express API, MongoDB connection, 30s background hold/video-link sweepers, PulsePay INR gateway, and vector PDFKit streaming.
+2. **Frontend Static Site** (`Root Directory: client`) — React 19 + Vite production bundle connected to your Backend Web Service URL via `VITE_API_URL`.
 
 ### Step 1: Provision a Free MongoDB Atlas Database
 1. Create a free cluster on [MongoDB Atlas](https://www.mongodb.com/atlas) (M0 Sandbox).
-2. Under **Network Access**, allow Render outbound connections (or `0.0.0.0/0` for dynamic free-tier IPs).
+2. Under **Network Access**, allow Render outbound connections (`0.0.0.0/0` for dynamic free-tier IPs).
 3. Copy your SRV connection string, for example:
    `mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/pulsehealth?retryWrites=true&w=majority`
 
-### Step 2: Deploy via Render Blueprint (`render.yaml`)
-1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Blueprint**.
-2. Connect GitHub repository **`ShreyanshJain105/plusehealth`** (`main` branch).
-3. Render automatically reads [render.yaml](file:///S:/doctor/render.yaml):
-   - **Build Command:** `npm run build:render`
+---
+
+### Step 2: Deploy Backend Web Service (`./server`)
+1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Web Service**.
+2. Connect repository **`ShreyanshJain105/plusehealth`** (`main` branch) and configure:
+   - **Name:** `plusehealth-api` (or your preferred backend name)
+   - **Root Directory:** `server`
+   - **Runtime:** `Node`
+   - **Build Command:** `npm install && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/healthz`
-   - **Auto-Generated Secrets:** `JWT_ACCESS_SECRET` & `JWT_REFRESH_SECRET`
-4. Enter **`MONGODB_URI`** when prompted (`sync: false`), optionally customize `CLIENT_URL` to match your `.onrender.com` URL (`RENDER_EXTERNAL_URL` is also auto-allowed automatically), and deploy!
-5. Because `AUTO_SEED_ON_EMPTY=true` is enabled in `render.yaml`, your first deploy against an empty MongoDB Atlas cluster automatically seeds the initial 10 clinicians, patients, sample PulsePay transactions, and live demo consultations once—without wiping data on subsequent restarts.
+3. Add the following **Environment Variables** on the Backend Web Service:
 
-### Render Environment Variables Reference
-| Variable | Value (Render Production) | Purpose |
+| Variable | Value | Purpose |
 | --- | --- | --- |
-| `NODE_ENV` | `production` | Enables optimized Express logging & secure defaults |
-| `SERVE_CLIENT` | `true` | Serves `client/dist` static assets & SPA fallback from Express |
+| `NODE_ENV` | `production` | Enables production Express logging & defaults |
+| `MONGODB_URI` | `mongodb+srv://...` | Your MongoDB Atlas connection string |
+| `CLIENT_URL` | `https://<your-frontend>.onrender.com` | Exact Frontend Static Site URL (for CORS & CSP `frame-ancestors`) |
 | `COOKIE_SECURE` | `true` | Sends HttpOnly JWT cookies exclusively over HTTPS |
-| `AUTO_SEED_ON_EMPTY` | `true` | Populates demo clinical data only if `User` count is `0` |
-| `MONGODB_URI` | `mongodb+srv://...` | Primary MongoDB Atlas URI |
-| `REDIS_URL` | *(Optional)* | Optional Redis URL (defaults cleanly to built-in in-memory TTL & locks) |
-| `JWT_ACCESS_SECRET` | *(Auto-generated)* | Signs 15-min access JWTs |
-| `JWT_REFRESH_SECRET` | *(Auto-generated)* | Signs 7-day rotating refresh JWTs |
-| `CLIENT_URL` | `https://<your-app>.onrender.com` | Allowed CORS/CSP origin (`RENDER_EXTERNAL_URL` also auto-allowed) |
+| `COOKIE_SAME_SITE` | `none` | Required for cross-origin HttpOnly cookies between separate Frontend & Backend Render domains |
+| `SERVE_CLIENT` | `false` | Disables bundled SPA static serving since Frontend runs separately |
+| `AUTO_SEED_ON_EMPTY` | `true` | Automatically seeds 10 INR specialists, patients & demo visits once when DB is empty |
+| `JWT_ACCESS_SECRET` | *(Generate random 32+ char string)* | Signs 15-min access JWTs |
+| `JWT_REFRESH_SECRET` | *(Generate random 32+ char string)* | Signs 7-day rotating refresh JWTs |
+| `JWT_ACCESS_EXPIRES_IN` | `15m` | Access token TTL |
+| `JWT_REFRESH_EXPIRES_IN` | `7d` | Refresh token TTL |
+| `SLOT_HOLD_TTL_MINUTES` | `5` | Temporary slot hold expiration window |
+| `REDIS_URL` | *(Optional)* | Optional Redis URL (leave blank to use built-in in-memory TTL & locks) |
+
+4. Deploy the backend and note its live URL (for example `https://plusehealth-api.onrender.com`). Confirm `https://plusehealth-api.onrender.com/healthz` returns `{"success":true,"data":{"status":"ok",...}}`.
+
+---
+
+### Step 3: Deploy Frontend Static Site (`./client`)
+1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Static Site**.
+2. Connect repository **`ShreyanshJain105/plusehealth`** (`main` branch) and configure:
+   - **Name:** `plusehealth` (or your preferred frontend name)
+   - **Root Directory:** `client`
+   - **Build Command:** `npm install && npm run build`
+   - **Publish Directory:** `dist`
+3. Add **Environment Variable** on the Frontend Static Site:
+
+| Variable | Value | Purpose |
+| --- | --- | --- |
+| `VITE_API_URL` | `https://plusehealth-api.onrender.com/api` | Points Axios API requests, `/healthz` footer monitor & PDF links to your Backend service |
+
+4. Under **Redirects / Rewrites** in the Static Site settings, add a **Rewrite** rule so React Router routes (`/patient`, `/doctor`, `/admin`, `/profile`, `/auth`) work on direct page refresh:
+   - **Source:** `/*`
+   - **Destination:** `/index.html`
+   - **Action:** `Rewrite`
+5. Once deployed, verify that **`CLIENT_URL`** on your **Backend Web Service** matches the exact Frontend URL (no trailing slash) and trigger a quick backend restart if you changed `CLIENT_URL`.
 
 ---
 

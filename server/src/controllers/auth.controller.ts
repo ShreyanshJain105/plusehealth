@@ -18,11 +18,25 @@ import {
 import type { AuthenticatedRequest } from '../types/contracts.js';
 import { getRequestContext, sendSuccess } from '../utils/http.js';
 
+function resolveCookieSameSite(): 'lax' | 'strict' | 'none' {
+  if (env.COOKIE_SAME_SITE) {
+    return env.COOKIE_SAME_SITE;
+  }
+  const hasRemoteClientUrl = /^https:\/\//i.test(env.CLIENT_URL) && !env.SERVE_CLIENT;
+  if (env.NODE_ENV === 'production' && env.COOKIE_SECURE && hasRemoteClientUrl) {
+    return 'none';
+  }
+  return 'lax';
+}
+
 function buildCookieOptions(maxAgeMs?: number): CookieOptions {
+  const sameSite = resolveCookieSameSite();
+  const secure = sameSite === 'none' ? true : env.COOKIE_SECURE;
+
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.COOKIE_SECURE,
+    sameSite,
+    secure,
     path: '/',
     ...(maxAgeMs !== undefined ? { maxAge: maxAgeMs } : {}),
   };
