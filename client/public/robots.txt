@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /patient
+Disallow: /doctor
+Disallow: /admin
+Disallow: /profile

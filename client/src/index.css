@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #f6f9fb;
+  --foreground: #0c1726;
+  --card: #ffffff;
+  --card-foreground: #0c1726;
+  --popover: #ffffff;
+  --popover-foreground: #0c1726;
+  --primary: #0f766e;
+  --primary-foreground: #f0fdfa;
+  --secondary: #e8f1f3;
+  --secondary-foreground: #12363a;
+  --muted: #eef3f7;
+  --muted-foreground: #526377;
+  --accent: #e0f2f1;
+  --accent-foreground: #0f524c;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #dde6ee;
+  --input: #d2dee8;
+  --ring: #0f766e;
+  --radius: 0.75rem;
+
+  --clinical-emerald: #059669;
+  --clinical-amber: #d97706;
+  --clinical-cyan: #0891b2;
+  --clinical-rose: #e11d48;
+}
+
+.dark {
+  --background: #080e17;
+  --foreground: #edf3f8;
+  --card: #0f1724;
+  --card-foreground: #edf3f8;
+  --popover: #111b2a;
+  --popover-foreground: #edf3f8;
+  --primary: #2dd4bf;
+  --primary-foreground: #042f2e;
+  --secondary: #162334;
+  --secondary-foreground: #cfe6e4;
+  --muted: #152030;
+  --muted-foreground: #8ea1b7;
+  --accent: #122c30;
+  --accent-foreground: #5eead4;
+  --destructive: #ef4444;
+  --destructive-foreground: #ffffff;
+  --border: #1e2c3f;
+  --input: #233349;
+  --ring: #2dd4bf;
+
+  --clinical-emerald: #34d399;
+  --clinical-amber: #fbbf24;
+  --clinical-cyan: #22d3ee;
+  --clinical-rose: #fb7185;
+}
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Subtle clinical glass surface */
+.glass-header {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.clinical-grid-bg {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--primary) 12%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
