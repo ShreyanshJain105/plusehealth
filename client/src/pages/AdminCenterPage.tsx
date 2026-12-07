@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -89,6 +90,11 @@ import type {
 } from '@/types/contracts';
 
 export function AdminCenterPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab =
+    tabParam === 'audit' || tabParam === 'payments' ? tabParam : 'verification';
+
   const displayTimezone = useUiStore((s) => s.displayTimezone);
 
   const [doctorStatusFilter, setDoctorStatusFilter] = React.useState<VerificationStatus | 'all'>(
@@ -303,7 +309,13 @@ export function AdminCenterPage() {
       ) : null}
 
       {/* Admin Governance Tabs */}
-      <Tabs defaultValue="verification" className="gap-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setSearchParams(next === 'verification' ? {} : { tab: next });
+        }}
+        className="gap-4"
+      >
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="verification">
             <FileCheck2 className="size-4" />

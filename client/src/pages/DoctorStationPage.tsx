@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   Building2,
@@ -135,6 +136,11 @@ function buildNormalizedShifts(existing?: WorkingShift[]): WorkingShift[] {
 }
 
 export function DoctorStationPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab =
+    tabParam === 'earnings' || tabParam === 'schedule' ? tabParam : 'queue';
+
   const doctorProfile = useAuthStore((s) => s.doctorProfile);
   const user = useAuthStore((s) => s.user);
   const displayTimezone = useUiStore((s) => s.displayTimezone);
@@ -368,7 +374,13 @@ export function DoctorStationPage() {
       {/* Executive Practice & Earnings KPI Strip */}
       <DoctorExecutiveSummary analytics={analytics} isLoading={analyticsQuery.isLoading} />
 
-      <Tabs defaultValue="queue" className="gap-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setSearchParams(next === 'queue' ? {} : { tab: next });
+        }}
+        className="gap-4"
+      >
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="queue">
             <Stethoscope className="size-4" />

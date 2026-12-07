@@ -24,6 +24,12 @@ import type { UserRole } from '@/types/contracts';
 const LandingDiscoveryPage = React.lazy(() =>
   import('@/pages/LandingDiscoveryPage').then((m) => ({ default: m.LandingDiscoveryPage }))
 );
+const FindDoctorsPage = React.lazy(() =>
+  import('@/pages/FindDoctorsPage').then((m) => ({ default: m.FindDoctorsPage }))
+);
+const CompanyInfoPage = React.lazy(() =>
+  import('@/pages/CompanyInfoPage').then((m) => ({ default: m.CompanyInfoPage }))
+);
 const AuthPage = React.lazy(() =>
   import('@/pages/AuthPage').then((m) => ({ default: m.AuthPage }))
 );
@@ -198,6 +204,12 @@ export function App() {
               <React.Suspense fallback={<RouteSkeletonFallback />}>
                 <Routes>
                   <Route path="/" element={<LandingDiscoveryPage />} />
+                  <Route path="/doctors" element={<FindDoctorsPage />} />
+                  <Route path="/about" element={<CompanyInfoPage section="about" />} />
+                  <Route path="/privacy" element={<CompanyInfoPage section="privacy" />} />
+                  <Route path="/terms" element={<CompanyInfoPage section="terms" />} />
+                  <Route path="/security" element={<CompanyInfoPage section="security" />} />
+                  <Route path="/contact" element={<CompanyInfoPage section="contact" />} />
                   <Route path="/auth" element={<AuthPage />} />
                   <Route
                     path="/patient"

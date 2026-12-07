@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -171,6 +171,13 @@ function TagListEditor({
 }
 
 export function PatientPortalPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab =
+    tabParam === 'records' || tabParam === 'payments' || tabParam === 'profile'
+      ? tabParam
+      : 'appointments';
+
   const user = useAuthStore((s) => s.user);
   const storeProfile = useAuthStore((s) => s.patientProfile);
   const displayTimezone = useUiStore((s) => s.displayTimezone);
@@ -325,7 +332,7 @@ export function PatientPortalPage() {
         </div>
 
         <Button asChild>
-          <Link to="/">
+          <Link to="/doctors">
             <CalendarPlus className="size-4" />
             Book New Consultation
           </Link>
@@ -388,7 +395,13 @@ export function PatientPortalPage() {
       </div>
 
       {/* Portal Tabs */}
-      <Tabs defaultValue="appointments" className="gap-4">
+      <Tabs
+        value={activeTab}
+        onValueChange={(next) => {
+          setSearchParams(next === 'appointments' ? {} : { tab: next });
+        }}
+        className="gap-4"
+      >
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="appointments">
             <CalendarClock className="size-4" />
@@ -473,7 +486,7 @@ export function PatientPortalPage() {
               </EmptyHeader>
               <EmptyContent>
                 <Button asChild>
-                  <Link to="/">Find a Specialist</Link>
+                  <Link to="/doctors">Find a Specialist</Link>
                 </Button>
               </EmptyContent>
             </Empty>

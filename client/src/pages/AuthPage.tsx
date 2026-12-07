@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -53,42 +52,6 @@ import { COMMON_TIMEZONES, getBrowserTimezone } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import type { UserRole } from '@/types/contracts';
 
-interface DemoCredential {
-  role: UserRole;
-  title: string;
-  subtitle: string;
-  email: string;
-  password: string;
-  badgeVariant: 'info' | 'success' | 'warning';
-}
-
-const DEMO_ACCOUNTS: DemoCredential[] = [
-  {
-    role: 'patient',
-    title: 'Patient Account',
-    subtitle: 'Book appointments, manage EHR & download signed Rx PDFs',
-    email: 'patient1@pulsehealth.io',
-    password: 'Patient@1234',
-    badgeVariant: 'info',
-  },
-  {
-    role: 'doctor',
-    title: 'Attending Physician',
-    subtitle: 'Approve queue visits, inspect patient EHR & issue digital Rx',
-    email: 'dr.elena@pulsehealth.io',
-    password: 'Doctor@1234',
-    badgeVariant: 'success',
-  },
-  {
-    role: 'admin',
-    title: 'Platform Admin',
-    subtitle: 'Verify clinician credentials & review HIPAA audit trail',
-    email: 'admin@pulsehealth.io',
-    password: 'Admin@1234',
-    badgeVariant: 'warning',
-  },
-];
-
 function getDefaultPortalPath(role: UserRole): string {
   if (role === 'doctor') return '/doctor';
   if (role === 'admin') return '/admin';
@@ -107,7 +70,6 @@ export function AuthPage() {
   const resetMutation = useResetPasswordMutation();
 
   const [activeTab, setActiveTab] = React.useState<'signin' | 'signup' | 'reset'>('signin');
-  const [demoLoadingRole, setDemoLoadingRole] = React.useState<UserRole | null>(null);
 
   // Sign In state
   const [loginEmail, setLoginEmail] = React.useState('');
@@ -157,8 +119,7 @@ export function AuthPage() {
     }
   }, [currentUser, navigate]);
 
-  async function executeLogin(email: string, password: string, demoRole?: UserRole) {
-    if (demoRole) setDemoLoadingRole(demoRole);
+  async function executeLogin(email: string, password: string) {
     try {
       const session = await loginMutation.mutateAsync({ email, password });
       toast.success(`Welcome back, ${session.user.firstName}`);
@@ -169,8 +130,6 @@ export function AuthPage() {
       navigate(target, { replace: true });
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Invalid credentials.'));
-    } finally {
-      setDemoLoadingRole(null);
     }
   }
 
@@ -284,7 +243,7 @@ export function AuthPage() {
   return (
     <div className="clinical-grid-bg mx-auto flex min-h-[calc(100vh-4rem)] max-w-6xl items-center px-4 py-8 sm:px-6">
       <div className="grid w-full grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Clinical Identity & Quick Demo Panel */}
+        {/* Left Clinical Identity & Enterprise Security Panel */}
         <div className="flex flex-col justify-between gap-6 lg:col-span-5">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-2.5">
@@ -294,7 +253,7 @@ export function AuthPage() {
               <div className="flex flex-col">
                 <span className="text-lg font-bold tracking-tight">PulseHealth Clinical ID</span>
                 <span className="text-muted-foreground text-xs">
-                  HttpOnly rotating sessions & HIPAA audit logging
+                  HttpOnly rotating sessions &amp; HIPAA audit logging
                 </span>
               </div>
             </div>
@@ -309,71 +268,45 @@ export function AuthPage() {
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="text-primary size-4" />
-                Quick Demo Accounts
+                Enterprise Trust &amp; Access Controls
               </CardTitle>
               <CardDescription>
-                One-click sign in across all three seeded clinical roles for instant verification.
+                Role-scoped access designed around patient privacy and clinical accountability.
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex flex-col gap-2.5">
-              {DEMO_ACCOUNTS.map((demo) => {
-                const isPending = demoLoadingRole === demo.role;
-                return (
-                  <div
-                    key={demo.role}
-                    className="bg-muted/35 flex flex-col gap-2 rounded-lg border p-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold">{demo.title}</span>
-                          <Badge variant={demo.badgeVariant} className="capitalize">
-                            {demo.role}
-                          </Badge>
-                        </div>
-                        <span className="text-muted-foreground text-xs">{demo.subtitle}</span>
-                      </div>
-                    </div>
+            <CardContent className="flex flex-col gap-3">
+              <div className="bg-muted/35 flex items-start gap-3 rounded-lg border p-3">
+                <Lock className="text-primary mt-0.5 size-4 shrink-0" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold">Rotating HttpOnly Session Architecture</span>
+                  <span className="text-muted-foreground text-xs leading-relaxed">
+                    Refresh-token rotation with reuse detection, Argon2/bcrypt credential hashing,
+                    and traceable session revocation.
+                  </span>
+                </div>
+              </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <code className="text-muted-foreground font-mono text-[11px]">
-                        {demo.email} / {demo.password}
-                      </code>
-                      <div className="flex items-center gap-1.5">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => {
-                            setActiveTab('signin');
-                            setLoginEmail(demo.email);
-                            setLoginPassword(demo.password);
-                          }}
-                        >
-                          Fill
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          className="h-7 px-2.5 text-xs"
-                          disabled={loginMutation.isPending}
-                          onClick={() => executeLogin(demo.email, demo.password, demo.role)}
-                        >
-                          {isPending ? (
-                            <>
-                              <Spinner className="size-3.5" />
-                              Signing in
-                            </>
-                          ) : (
-                            'One-click login'
-                          )}
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+              <div className="bg-muted/35 flex items-start gap-3 rounded-lg border p-3">
+                <UserCheck className="text-primary mt-0.5 size-4 shrink-0" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold">Tailored Patient &amp; Doctor Portals</span>
+                  <span className="text-muted-foreground text-xs leading-relaxed">
+                    Patients discover verified clinicians, pay in INR, and manage EHR/Rx PDFs;
+                    doctors access live queues, video consultations, and 88% net payout ledgers.
+                  </span>
+                </div>
+              </div>
+
+              <div className="bg-muted/35 flex items-start gap-3 rounded-lg border p-3">
+                <Stethoscope className="text-primary mt-0.5 size-4 shrink-0" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-sm font-semibold">Verified Credential Onboarding</span>
+                  <span className="text-muted-foreground text-xs leading-relaxed">
+                    Physicians registering under Create Account undergo NMC/license governance
+                    before appearing on the public specialist directory.
+                  </span>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -450,7 +383,7 @@ export function AuthPage() {
                     className="w-full"
                     disabled={loginMutation.isPending}
                   >
-                    {loginMutation.isPending && !demoLoadingRole ? (
+                    {loginMutation.isPending ? (
                       <>
                         <Spinner />
                         Authenticating...

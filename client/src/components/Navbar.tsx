@@ -1,18 +1,26 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import type { ComponentType } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Building2,
+  CalendarClock,
   ChevronDown,
   Clock,
+  FileText,
+  Home,
   KeyRound,
   LayoutDashboard,
   LogOut,
   Moon,
+  PhoneCall,
+  Receipt,
   Search,
   ShieldCheck,
   Stethoscope,
   Sun,
   UserCheck,
   UserCircle2,
+  Wallet,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
@@ -43,14 +51,66 @@ import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
 import type { UserRole } from '@/types/contracts';
 
+interface NavItemConfig {
+  label: string;
+  mobileLabel?: string;
+  to: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
 const ROLE_PORTAL_META: Record<UserRole, { label: string; path: string; badgeLabel: string }> = {
   patient: { label: 'Patient Portal', path: '/patient', badgeLabel: 'Patient' },
   doctor: { label: 'Doctor Station', path: '/doctor', badgeLabel: 'Clinician' },
   admin: { label: 'Admin Center', path: '/admin', badgeLabel: 'Admin' },
 };
 
+const ROLE_NAV_ITEMS: Record<'guest' | UserRole, NavItemConfig[]> = {
+  guest: [
+    { label: 'Home', to: '/', icon: Home },
+    { label: 'Find Doctors', mobileLabel: 'Doctors', to: '/doctors', icon: Search },
+    { label: 'About', to: '/about', icon: Building2 },
+    { label: 'Contact', to: '/contact', icon: PhoneCall },
+  ],
+  patient: [
+    { label: 'Home', to: '/', icon: Home },
+    { label: 'Find Doctors', mobileLabel: 'Doctors', to: '/doctors', icon: Search },
+    { label: 'Appointments', to: '/patient', icon: CalendarClock },
+    { label: 'EHR & Rx', to: '/patient?tab=records', icon: FileText },
+    { label: 'Payments', to: '/patient?tab=payments', icon: Receipt },
+  ],
+  doctor: [
+    { label: 'Home', to: '/', icon: Home },
+    { label: 'Consultation Queue', mobileLabel: 'Queue', to: '/doctor', icon: Stethoscope },
+    { label: 'Earnings', to: '/doctor?tab=earnings', icon: Wallet },
+    { label: 'Shift Schedule', mobileLabel: 'Schedule', to: '/doctor?tab=schedule', icon: Clock },
+    { label: 'Profile', to: '/profile', icon: UserCircle2 },
+  ],
+  admin: [
+    { label: 'Home', to: '/', icon: Home },
+    { label: 'Verification', to: '/admin', icon: ShieldCheck },
+    { label: 'Audit Logs', to: '/admin?tab=audit', icon: LayoutDashboard },
+    { label: 'PulsePay Ledger', mobileLabel: 'Ledger', to: '/admin?tab=payments', icon: Receipt },
+    { label: 'Profile', to: '/profile', icon: UserCircle2 },
+  ],
+};
+
+function isNavItemActive(pathname: string, search: string, to: string): boolean {
+  if (to === '/') {
+    return pathname === '/';
+  }
+  const [targetPath, targetQuery] = to.split('?');
+  if (pathname !== targetPath) return false;
+  const currentTab = new URLSearchParams(search).get('tab');
+  if (targetQuery) {
+    const targetTab = new URLSearchParams(targetQuery).get('tab');
+    return currentTab === targetTab;
+  }
+  return !currentTab;
+}
+
 export function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = useAuthStore((s) => s.user);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
@@ -64,6 +124,7 @@ export function Navbar() {
     hasBrowserTz || COMMON_TIMEZONES.some((tz) => tz.value === displayTimezone);
 
   const portalInfo = user ? ROLE_PORTAL_META[user.role] : null;
+  const navItems = ROLE_NAV_ITEMS[user?.role ?? 'guest'];
 
   async function handleLogout() {
     try {
@@ -96,61 +157,25 @@ export function Navbar() {
           </Link>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
-            <NavLink
-              to="/"
-              end
-              className={({ isActive }) =>
-                cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                  isActive
-                    ? 'bg-accent text-accent-foreground'
-                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                )
-              }
-            >
-              <Search className="size-4" />
-              Find Doctors
-            </NavLink>
-
-            {portalInfo && (
-              <NavLink
-                to={portalInfo.path}
-                className={({ isActive }) =>
-                  cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                    isActive
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = isNavItemActive(location.pathname, location.search, item.to);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                    active
                       ? 'bg-accent text-accent-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )
-                }
-              >
-                {user?.role === 'doctor' ? (
-                  <Stethoscope className="size-4" />
-                ) : user?.role === 'admin' ? (
-                  <ShieldCheck className="size-4" />
-                ) : (
-                  <LayoutDashboard className="size-4" />
-                )}
-                {portalInfo.label}
-              </NavLink>
-            )}
-
-            {user && (
-              <NavLink
-                to="/profile"
-                className={({ isActive }) =>
-                  cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                    isActive
-                      ? 'bg-accent text-accent-foreground'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                  )
-                }
-              >
-                <UserCircle2 className="size-4" />
-                Profile
-              </NavLink>
-            )}
+                  )}
+                >
+                  <Icon className="size-4 shrink-0" />
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
         </div>
 
@@ -248,14 +273,24 @@ export function Navbar() {
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
-                  <DropdownMenuItem onSelect={() => navigate('/')}>
-                    <Search className="size-4" />
-                    Find Doctors
-                  </DropdownMenuItem>
-                  {portalInfo && (
+                  {navItems
+                    .filter((item) => item.to !== '/profile')
+                    .map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <DropdownMenuItem
+                          key={item.to}
+                          onSelect={() => navigate(item.to)}
+                        >
+                          <Icon className="size-4" />
+                          {item.label}
+                        </DropdownMenuItem>
+                      );
+                    })}
+                  {portalInfo && !navItems.some((item) => item.to === portalInfo.path) && (
                     <DropdownMenuItem onSelect={() => navigate(portalInfo.path)}>
                       <UserCheck className="size-4" />
-                      {portalInfo.label}
+                      Open {portalInfo.label}
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuItem onSelect={() => navigate('/profile')}>
@@ -291,43 +326,33 @@ export function Navbar() {
       {/* Responsive mobile navigation bar */}
       <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5 md:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) =>
-              cn(
-                'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap',
-                isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-              )
-            }
-          >
-            Doctors
-          </NavLink>
-          {portalInfo && (
-            <NavLink
-              to={portalInfo.path}
-              className={({ isActive }) =>
-                cn(
+          {navItems.map((item) => {
+            const active = isNavItemActive(location.pathname, location.search, item.to);
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
                   'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap',
-                  isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-                )
-              }
-            >
-              {portalInfo.label}
-            </NavLink>
-          )}
-          {user && (
-            <NavLink
+                  active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
+                )}
+              >
+                {item.mobileLabel ?? item.label}
+              </Link>
+            );
+          })}
+          {user && !navItems.some((item) => item.to === '/profile') && (
+            <Link
               to="/profile"
-              className={({ isActive }) =>
-                cn(
-                  'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap',
-                  isActive ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'
-                )
-              }
+              className={cn(
+                'shrink-0 rounded-md px-2.5 py-1 text-xs font-medium whitespace-nowrap',
+                location.pathname === '/profile'
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-muted-foreground'
+              )}
             >
               Profile
-            </NavLink>
+            </Link>
           )}
         </div>
 

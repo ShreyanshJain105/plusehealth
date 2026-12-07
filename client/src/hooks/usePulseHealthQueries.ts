@@ -292,7 +292,7 @@ export interface DoctorsQueryResult {
   };
 }
 
-export function useDoctorsQuery(filters: DoctorsFilterParams = {}) {
+export function useDoctorsQuery(filters: DoctorsFilterParams = {}, enabled = true) {
   const params = cleanQueryParams({
     verifiedOnly: 'true',
     ...filters,
@@ -311,6 +311,7 @@ export function useDoctorsQuery(filters: DoctorsFilterParams = {}) {
         },
       };
     },
+    enabled,
   });
 }
 
@@ -744,13 +745,14 @@ export function useIssuePrescriptionMutation() {
 
 /* ----------------------------- Admin Operations --------------------------- */
 
-export function useAdminMetricsQuery() {
+export function useAdminMetricsQuery(enabled = true) {
   return useQuery({
     queryKey: pulseKeys.adminMetrics,
     queryFn: async () => {
       const res = await api.get<ApiSuccessResponse<AdminMetricsDTO>>('/admin/metrics');
       return res.data.data;
     },
+    enabled,
   });
 }
 
