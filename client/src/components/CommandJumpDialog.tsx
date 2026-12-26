@@ -254,14 +254,13 @@ export function CommandJumpDialog() {
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="icon"
         onClick={() => setOpen(true)}
+        title="Quick Command Palette (Ctrl+K)"
         aria-label="Quick command palette (Ctrl+K)"
-        className="hidden h-8 gap-1.5 px-2.5 text-xs text-muted-foreground lg:inline-flex"
+        className="hidden size-8 bg-background/80 text-muted-foreground lg:inline-flex"
       >
-        <Command className="size-3.5" />
-        <span>Quick Jump</span>
-        <kbd className="bg-muted rounded border px-1 font-mono text-[10px]">Ctrl+K</kbd>
+        <Command className="size-4" />
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>

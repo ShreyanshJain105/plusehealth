@@ -7,6 +7,7 @@ import {
   Calendar,
   CalendarClock,
   CalendarPlus,
+  Check,
   CheckCircle2,
   ClipboardList,
   Clock,
@@ -18,6 +19,7 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
+  Sparkles,
   Star,
   UserCog,
   Video,
@@ -246,6 +248,60 @@ export function PatientPortalPage() {
   ).length;
   const completedCount = appointments.filter((a) => a.status === 'completed').length;
 
+  const nextUpcomingAppointment = React.useMemo(() => {
+    const active = appointments
+      .filter((a) => a.status === 'pending' || a.status === 'confirmed')
+      .slice()
+      .sort(
+        (a, b) =>
+          new Date(a.scheduledStartUtc).getTime() - new Date(b.scheduledStartUtc).getTime()
+      );
+    return active[0] ?? null;
+  }, [appointments]);
+
+  // Daily medication adherence state stored cleanly per user + date
+  const todayAdherenceKey = `pulsehealth-adherence:${activeProfile?.id ?? 'guest'}:${new Date().toISOString().slice(0, 10)}`;
+  const [checkedDoses, setCheckedDoses] = React.useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(todayAdherenceKey);
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  function toggleDoseCheck(doseKey: string) {
+    setCheckedDoses((prev) => {
+      const next = prev.includes(doseKey)
+        ? prev.filter((item) => item !== doseKey)
+        : [...prev, doseKey];
+      try {
+        localStorage.setItem(todayAdherenceKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota issues
+      }
+      return next;
+    });
+  }
+
+  const bmiSummary = React.useMemo(() => {
+    const w = activeProfile?.latestVitals?.weightKg;
+    const h = activeProfile?.latestVitals?.heightCm;
+    if (!w || !h || h <= 0) return null;
+    const hMeters = h / 100;
+    const bmi = Number((w / (hMeters * hMeters)).toFixed(1));
+    const label =
+      bmi < 18.5
+        ? 'Underweight'
+        : bmi < 25
+          ? 'Optimal Range'
+          : bmi < 30
+            ? 'Overweight'
+            : 'Elevated BMI';
+    return { bmi, label, variant: bmi >= 18.5 && bmi < 25 ? ('success' as const) : ('info' as const) };
+  }, [activeProfile?.latestVitals?.heightCm, activeProfile?.latestVitals?.weightKg]);
+
   const filteredAppointments = appointments.filter((a) => {
     if (apptFilter === 'upcoming') return a.status === 'pending' || a.status === 'confirmed';
     if (apptFilter === 'completed') return a.status === 'completed';
@@ -395,6 +451,75 @@ export function PatientPortalPage() {
       </div>
 
       {/* Portal Tabs */}
+      {nextUpcomingAppointment && (
+        <Card className="border-primary/25 bg-gradient-to-r from-primary/8 via-card to-emerald-500/5 shadow-sm">
+          <CardContent className="flex flex-col justify-between gap-4 pt-5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="bg-primary text-primary-foreground flex size-10 shrink-0 items-center justify-center rounded-xl">
+                {nextUpcomingAppointment.videoCall?.status === 'live' ? (
+                  <Video className="size-5" />
+                ) : (
+                  <Sparkles className="size-5" />
+                )}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Next Consultation Spotlight
+                  </span>
+                  {nextUpcomingAppointment.videoCall?.status === 'live' && (
+                    <Badge variant="success" className="gap-1 text-[10px]">
+                      <span className="size-1.5 rounded-full bg-white motion-safe:animate-pulse" />
+                      Video Room Live
+                    </Badge>
+                  )}
+                </div>
+                <div className="text-sm font-bold text-foreground">
+                  {nextUpcomingAppointment.doctor?.user?.fullName
+                    ? `Dr. ${nextUpcomingAppointment.doctor.user.fullName.replace(/^Dr\.?\s*/i, '')}`
+                    : 'Attending Clinician'}
+                  {nextUpcomingAppointment.doctor?.specialty
+                    ? ` · ${nextUpcomingAppointment.doctor.specialty}`
+                    : ''}
+                </div>
+                <div className="text-muted-foreground text-xs">
+                  {formatFullDateTimeInTimezone(
+                    nextUpcomingAppointment.scheduledStartUtc,
+                    displayTimezone
+                  )}{' '}
+                  · {nextUpcomingAppointment.appointmentCode}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {nextUpcomingAppointment.videoCall?.status === 'live' &&
+              nextUpcomingAppointment.videoCall.joinUrl ? (
+                <Button asChild size="sm">
+                  <a
+                    href={nextUpcomingAppointment.videoCall.joinUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Video className="size-4" />
+                    Join Live Call
+                  </a>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setSearchParams({})}
+                >
+                  View Appointment Card
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Tabs
         value={activeTab}
         onValueChange={(next) => {
@@ -402,7 +527,7 @@ export function PatientPortalPage() {
         }}
         className="gap-4"
       >
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+        <TabsList className="h-auto min-h-9 w-full justify-start overflow-x-auto overflow-y-hidden p-1 sm:w-fit">
           <TabsTrigger value="appointments">
             <CalendarClock className="size-4" />
             Appointments ({appointments.length})
@@ -674,44 +799,137 @@ export function PatientPortalPage() {
 
         {/* MEDICAL RECORDS & RX TAB */}
         <TabsContent value="records" className="flex flex-col gap-6">
-          {/* Daily Medication Dosage Schedule Summary */}
-          {prescriptions.length > 0 && (
-            <Card className="bg-muted/20">
-              <CardHeader className="pb-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Clock className="text-primary size-4" />
-                  Active Daily Medication Timing Guide
-                </CardTitle>
-                <CardDescription>
-                  Consolidated dosage schedule derived from your signed digital prescriptions.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {prescriptions[0].medications.map((med, idx) => (
-                  <div
-                    key={`${med.drugName}-sched-${idx}`}
-                    className="bg-card flex flex-col gap-1.5 rounded-xl border p-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-semibold">
-                        {med.drugName} {med.strength}
-                      </span>
-                      <Badge variant="outline" className="font-mono text-[10px]">
-                        {med.frequency}
+          {/* Interactive Medication Adherence Schedule & Vitals Snapshot */}
+          {(prescriptions.length > 0 || bmiSummary) && (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              {prescriptions.length > 0 && prescriptions[0].medications.length > 0 && (
+                <Card
+                  className={
+                    bmiSummary
+                      ? 'border-primary/20 bg-primary/4 lg:col-span-8'
+                      : 'border-primary/20 bg-primary/4 lg:col-span-12'
+                  }
+                >
+                  {(() => {
+                    const meds = prescriptions[0].medications;
+                    const totalDoses = meds.reduce((acc, m) => acc + m.doseTimes.length, 0);
+                    const completedDoses = meds.reduce(
+                      (acc, m, mIdx) =>
+                        acc +
+                        m.doseTimes.filter((_, tIdx) =>
+                          checkedDoses.includes(`${m.drugName}-${mIdx}-${tIdx}`)
+                        ).length,
+                      0
+                    );
+                    const pct = totalDoses > 0 ? Math.round((completedDoses / totalDoses) * 100) : 0;
+
+                    return (
+                      <>
+                        <CardHeader className="pb-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <CardTitle className="flex items-center gap-2 text-base">
+                              <Clock className="text-primary size-4" />
+                              Today&apos;s Interactive Medication Checklist
+                            </CardTitle>
+                            <Badge variant={pct === 100 ? 'success' : 'info'} className="tabular-nums">
+                              {completedDoses}/{totalDoses} doses taken ({pct}%)
+                            </Badge>
+                          </div>
+                          <CardDescription>
+                            Click any scheduled time below to mark your daily dose taken.
+                          </CardDescription>
+                          <div className="bg-muted mt-2 h-2 w-full overflow-hidden rounded-full">
+                            <div
+                              className="bg-primary h-full transition-all duration-300"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {meds.map((med, idx) => (
+                            <div
+                              key={`${med.drugName}-sched-${idx}`}
+                              className="bg-card flex flex-col gap-2 rounded-xl border p-3"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="truncate text-sm font-semibold">
+                                  {med.drugName} {med.strength}
+                                </span>
+                                <Badge variant="outline" className="font-mono text-[10px]">
+                                  {med.frequency}
+                                </Badge>
+                              </div>
+                              <div className="flex flex-wrap gap-1.5">
+                                {med.doseTimes.map((time, tIdx) => {
+                                  const key = `${med.drugName}-${idx}-${tIdx}`;
+                                  const isDone = checkedDoses.includes(key);
+                                  return (
+                                    <button
+                                      key={key}
+                                      type="button"
+                                      onClick={() => toggleDoseCheck(key)}
+                                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] font-medium transition-colors ${
+                                        isDone
+                                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                          : 'bg-muted/40 hover:bg-accent text-foreground'
+                                      }`}
+                                    >
+                                      <Check
+                                        className={`size-3 ${isDone ? 'opacity-100' : 'opacity-30'}`}
+                                      />
+                                      {time}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <span className="text-muted-foreground text-xs">
+                                {med.instructions}
+                              </span>
+                            </div>
+                          ))}
+                        </CardContent>
+                      </>
+                    );
+                  })()}
+                </Card>
+              )}
+
+              {bmiSummary && (
+                <Card
+                  className={
+                    prescriptions.length > 0 && prescriptions[0].medications.length > 0
+                      ? 'lg:col-span-4'
+                      : 'lg:col-span-12'
+                  }
+                >
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <HeartPulse className="text-primary size-4" />
+                      Clinical Vitals Summary
+                    </CardTitle>
+                    <CardDescription>Computed from your latest recorded vitals</CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-2 gap-2.5 text-xs">
+                    <div className="bg-muted/45 rounded-lg border p-2.5">
+                      <span className="text-muted-foreground">Computed BMI</span>
+                      <div className="tabular-nums text-lg font-extrabold">{bmiSummary.bmi}</div>
+                      <Badge variant={bmiSummary.variant} className="mt-1 text-[10px]">
+                        {bmiSummary.label}
                       </Badge>
                     </div>
-                    <div className="flex flex-wrap gap-1">
-                      {med.doseTimes.map((time, tIdx) => (
-                        <Badge key={`${time}-${tIdx}`} variant="info" className="font-mono text-[11px]">
-                          {time}
-                        </Badge>
-                      ))}
+                    <div className="bg-muted/45 rounded-lg border p-2.5">
+                      <span className="text-muted-foreground">Blood Pressure</span>
+                      <div className="tabular-nums text-base font-bold">
+                        {activeProfile?.latestVitals?.bloodPressure ?? '—'}
+                      </div>
+                      <span className="text-muted-foreground text-[10px]">
+                        SpO2: {activeProfile?.latestVitals?.spo2Percent ?? '—'}%
+                      </span>
                     </div>
-                    <span className="text-muted-foreground text-xs">{med.instructions}</span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
           )}
 
           {/* Verified Prescriptions Section */}

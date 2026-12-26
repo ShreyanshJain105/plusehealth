@@ -8,18 +8,22 @@ import {
   Clock,
   Globe2,
   GraduationCap,
+  Heart,
   MapPin,
   RefreshCw,
   RotateCcw,
+  Scale,
   Search,
   ShieldCheck,
   Sparkles,
   Star,
   Stethoscope,
   Wallet,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BookingModal } from '@/components/BookingModal';
+import { DoctorCompareDialog } from '@/components/DoctorCompareDialog';
 import { DoctorDetailDialog } from '@/components/DoctorDetailDialog';
 import { Spatial3DCard } from '@/components/Spatial3DCard';
 import { UserAvatar } from '@/components/UserAvatar';
@@ -84,6 +88,18 @@ export function FindDoctorsPage() {
 
   const [bookingDoctor, setBookingDoctor] = React.useState<DoctorProfileDTO | null>(null);
   const [detailDoctor, setDetailDoctor] = React.useState<DoctorProfileDTO | null>(null);
+  const [favoriteIds, setFavoriteIds] = React.useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('pulsehealth-favorite-doctors');
+      const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+  const [savedOnly, setSavedOnly] = React.useState(false);
+  const [compareIds, setCompareIds] = React.useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = React.useState(false);
 
   React.useEffect(() => {
     const paramSpec = searchParams.get('specialty');
@@ -118,15 +134,45 @@ export function FindDoctorsPage() {
   };
 
   const doctorsQuery = useDoctorsQuery(filters, canBrowseDirectory);
-  const doctors = doctorsQuery.data?.doctors ?? [];
+  const allDoctors = doctorsQuery.data?.doctors ?? [];
+  const doctors = savedOnly
+    ? allDoctors.filter((d) => favoriteIds.includes(d.id))
+    : allDoctors;
+  const compareDoctors = allDoctors.filter((d) => compareIds.includes(d.id));
   const specialties = doctorsQuery.data?.meta.specialties ?? [];
+
+  function toggleFavoriteDoctor(id: string) {
+    setFavoriteIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      try {
+        localStorage.setItem('pulsehealth-favorite-doctors', JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  }
+
+  function toggleCompareDoctor(doc: DoctorProfileDTO) {
+    setCompareIds((prev) => {
+      if (prev.includes(doc.id)) {
+        return prev.filter((id) => id !== doc.id);
+      }
+      if (prev.length >= 3) {
+        toast.info('You can compare up to 3 specialists side-by-side.');
+        return prev;
+      }
+      return [...prev, doc.id];
+    });
+  }
 
   const hasActiveFilters =
     Boolean(searchInput) ||
     specialty !== 'all' ||
     maxFeeCap < FEE_SLIDER_MAX ||
     minRating !== 'all' ||
-    sortBy !== 'rating';
+    sortBy !== 'rating' ||
+    savedOnly;
 
   function resetFilters() {
     setSearchInput('');
@@ -135,6 +181,7 @@ export function FindDoctorsPage() {
     setMaxFeeCap(FEE_SLIDER_MAX);
     setMinRating('all');
     setSortBy('rating');
+    setSavedOnly(false);
   }
 
   function handleBookClick(doctor: DoctorProfileDTO) {
@@ -234,6 +281,16 @@ export function FindDoctorsPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={savedOnly ? 'default' : 'outline'}
+              onClick={() => setSavedOnly((v) => !v)}
+              className="h-7 gap-1 rounded-full px-3 text-xs"
+            >
+              <Heart className={savedOnly ? 'size-3 fill-current' : 'size-3 text-rose-500'} />
+              Saved ({favoriteIds.length})
+            </Button>
             {specialties.slice(0, 6).map((spec) => (
               <Button
                 key={spec}
@@ -466,13 +523,33 @@ export function FindDoctorsPage() {
                         </div>
                       </div>
 
-                      <div className="flex flex-col items-end gap-0.5">
-                        <div className="flex items-center gap-1 text-xs font-semibold">
-                          <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                          <span className="tabular-nums">{doc.rating.toFixed(1)}</span>
-                          <span className="text-muted-foreground font-normal tabular-nums">
-                            ({doc.reviewCount})
-                          </span>
+                      <div className="flex flex-col items-end gap-1">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => toggleFavoriteDoctor(doc.id)}
+                            aria-label={
+                              favoriteIds.includes(doc.id)
+                                ? `Remove ${doctorName} from saved shortlist`
+                                : `Save ${doctorName} to shortlist`
+                            }
+                            className="hover:bg-accent rounded-md p-1 transition-colors"
+                          >
+                            <Heart
+                              className={
+                                favoriteIds.includes(doc.id)
+                                  ? 'size-4 fill-rose-500 text-rose-500'
+                                  : 'text-muted-foreground size-4'
+                              }
+                            />
+                          </button>
+                          <div className="flex items-center gap-1 text-xs font-semibold">
+                            <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                            <span className="tabular-nums">{doc.rating.toFixed(1)}</span>
+                            <span className="text-muted-foreground font-normal tabular-nums">
+                              ({doc.reviewCount})
+                            </span>
+                          </div>
                         </div>
                         <span className="tabular-nums text-base font-bold">
                           {formatCurrency(doc.consultationFee, doc.currency)}
@@ -528,22 +605,34 @@ export function FindDoctorsPage() {
                       </div>
                     </CardContent>
 
-                    <CardFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <CardFooter className="flex flex-col gap-2">
+                      <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => setDetailDoctor(doc)}
+                        >
+                          View Profile
+                        </Button>
+                        <Button
+                          type="button"
+                          className="w-full"
+                          onClick={() => handleBookClick(doc)}
+                        >
+                          <CalendarCheck className="size-4" />
+                          Book Slot
+                        </Button>
+                      </div>
                       <Button
                         type="button"
-                        variant="outline"
-                        className="w-full"
-                        onClick={() => setDetailDoctor(doc)}
+                        variant={compareIds.includes(doc.id) ? 'secondary' : 'ghost'}
+                        size="sm"
+                        className="h-7 w-full text-xs"
+                        onClick={() => toggleCompareDoctor(doc)}
                       >
-                        View Profile
-                      </Button>
-                      <Button
-                        type="button"
-                        className="w-full"
-                        onClick={() => handleBookClick(doc)}
-                      >
-                        <CalendarCheck className="size-4" />
-                        Book Slot
+                        <Scale className="size-3.5" />
+                        {compareIds.includes(doc.id) ? 'Added to Compare' : 'Compare Side-by-Side'}
                       </Button>
                     </CardFooter>
                   </Card>
@@ -574,6 +663,47 @@ export function FindDoctorsPage() {
           navigate('/patient');
         }}
       />
+
+      <DoctorCompareDialog
+        doctors={compareDoctors}
+        open={compareOpen}
+        onOpenChange={setCompareOpen}
+        displayTimezone={displayTimezone}
+        onRemoveDoctor={(id) => setCompareIds((prev) => prev.filter((item) => item !== id))}
+        onBookDoctor={(doc) => handleBookClick(doc)}
+      />
+
+      {compareDoctors.length > 0 && (
+        <div className="glass-header fixed right-4 bottom-4 left-4 z-30 mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl border p-3 shadow-xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="info" className="gap-1">
+              <Scale className="size-3" />
+              Compare ({compareDoctors.length}/3)
+            </Badge>
+            {compareDoctors.map((doc) => (
+              <Badge key={doc.id} variant="secondary" className="gap-1 pr-1 text-xs">
+                {doc.user?.fullName ?? doc.specialty}
+                <button
+                  type="button"
+                  aria-label="Remove from compare"
+                  onClick={() => toggleCompareDoctor(doc)}
+                  className="hover:text-destructive rounded p-0.5"
+                >
+                  <X className="size-3" />
+                </button>
+              </Badge>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setCompareIds([])}>
+              Clear
+            </Button>
+            <Button type="button" size="sm" onClick={() => setCompareOpen(true)}>
+              Compare Side-by-Side
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

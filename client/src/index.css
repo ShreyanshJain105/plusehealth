@@ -109,6 +109,11 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: 1px 460px;
+  }
 }
 
 /* Multi-layered spatial glass surfaces & architectural backdrop */

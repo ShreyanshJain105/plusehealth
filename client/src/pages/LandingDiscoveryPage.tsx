@@ -20,6 +20,11 @@ import {
   SpecialtiesCoverageSection,
 } from '@/components/HomeShowcaseSections';
 import { InteractiveCarePlatformSuite } from '@/components/InteractiveShowcaseTools';
+import {
+  EnterpriseCredentialTickerBand,
+  MncConsultationCompareSection,
+  MncOutcomesAndFaqSection,
+} from '@/components/MncProductSections';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -187,6 +192,9 @@ export function LandingDiscoveryPage() {
         </div>
       </section>
 
+      {/* Enterprise Trust Strip */}
+      <EnterpriseCredentialTickerBand />
+
       {/* Role-Specific Command Workspace or Enterprise Capabilities */}
       <MncCapabilitiesGrid />
 
@@ -198,6 +206,8 @@ export function LandingDiscoveryPage() {
           />
           <CompanyAboutOverviewBand />
           <InteractiveCarePlatformSuite allowDoctorNavigation={false} />
+          <MncConsultationCompareSection allowDoctorNavigation={false} />
+          <MncOutcomesAndFaqSection />
           <EnterpriseTrustSection allowDoctorNavigation={false} />
         </>
       ) : isAdmin ? (
@@ -205,14 +215,17 @@ export function LandingDiscoveryPage() {
           <AdminHomeWorkspace />
           <CompanyAboutOverviewBand />
           <InteractiveCarePlatformSuite allowDoctorNavigation={false} />
+          <MncOutcomesAndFaqSection />
           <EnterpriseTrustSection allowDoctorNavigation={false} />
         </>
       ) : (
         <>
           <CompanyAboutOverviewBand />
+          <MncConsultationCompareSection allowDoctorNavigation={allowDoctorNavigation} />
           <InteractiveCarePlatformSuite allowDoctorNavigation={allowDoctorNavigation} />
           <CompanyHowItWorksSection isLoggedInPatient={isPatient} showPatientActions={isPatient} />
           <SpecialtiesCoverageSection allowDoctorNavigation={allowDoctorNavigation} />
+          <MncOutcomesAndFaqSection />
           <EnterpriseTrustSection allowDoctorNavigation={allowDoctorNavigation} />
         </>
       )}

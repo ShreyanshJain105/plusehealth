@@ -403,6 +403,67 @@ export function DoctorStationPage() {
 
         {/* CONSULTATION QUEUE TAB */}
         <TabsContent value="queue" className="flex flex-col gap-4">
+          {analytics && (
+            <Card className="border-primary/20 bg-gradient-to-r from-primary/6 via-card to-emerald-500/5">
+              <CardContent className="flex flex-col justify-between gap-4 pt-5 md:flex-row md:items-center">
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-foreground">
+                      Today&apos;s Practice Completion Progress
+                    </span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {analytics.today.completedCount} of {analytics.today.totalBookings} completed
+                      {' · '}
+                      Net Today:{' '}
+                      <strong className="text-emerald-600 dark:text-emerald-400">
+                        {formatCurrency(analytics.today.netEarnings, analytics.currency)}
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="bg-muted h-2 w-full overflow-hidden rounded-full">
+                    <div
+                      className="bg-primary h-full transition-all duration-300"
+                      style={{
+                        width: `${
+                          analytics.today.totalBookings > 0
+                            ? Math.round(
+                                (analytics.today.completedCount / analytics.today.totalBookings) *
+                                  100
+                              )
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={statusFilter === 'pending' ? 'default' : 'outline'}
+                    onClick={() =>
+                      setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')
+                    }
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Needs Approval ({pendingCount})
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={liveVideoOnly ? 'default' : 'outline'}
+                    onClick={() => setLiveVideoOnly((prev) => !prev)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    <Video className="size-3" />
+                    Video Ready ({liveVideoCount})
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardContent className="pt-1">
               <div className="flex flex-wrap items-end justify-between gap-4">

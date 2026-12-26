@@ -26,6 +26,7 @@ import {
 import { motion, useScroll, useSpring } from 'framer-motion';
 import { toast } from 'sonner';
 import { CommandJumpDialog } from '@/components/CommandJumpDialog';
+import { NotificationsCenterMenu } from '@/components/NotificationsCenterMenu';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -151,7 +152,7 @@ export function Navbar() {
   return (
     <header className="glass-header sticky top-0 z-40 border-b">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-4 lg:gap-6">
+        <div className="flex min-w-0 items-center gap-3 lg:gap-5">
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -167,7 +168,7 @@ export function Navbar() {
             </div>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex lg:gap-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isNavItemActive(location.pathname, location.search, item.to);
@@ -178,13 +179,13 @@ export function Navbar() {
                   onMouseEnter={() => prefetchDestination(item.to, queryClient)}
                   onFocus={() => prefetchDestination(item.to, queryClient)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+                    'inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors xl:px-2.5 xl:text-sm',
                     active
                       ? 'bg-accent text-accent-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
-                  <Icon className="size-4 shrink-0" />
+                  <Icon className="size-3.5 shrink-0 xl:size-4" />
                   {item.label}
                 </Link>
               );
@@ -198,7 +199,7 @@ export function Navbar() {
             <Select value={displayTimezone} onValueChange={setDisplayTimezone}>
               <SelectTrigger
                 aria-label="Display timezone"
-                className="h-8 w-[168px] bg-background/80 text-xs lg:w-[190px]"
+                className="h-8 w-[142px] bg-background/80 text-xs xl:w-[172px]"
               >
                 <div className="flex items-center gap-1.5 truncate">
                   <Clock className="text-primary size-3.5 shrink-0" />
@@ -234,6 +235,8 @@ export function Navbar() {
           >
             {theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
+
+          {user && <NotificationsCenterMenu />}
 
           {user && (
             <Tooltip>
