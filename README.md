@@ -1,8 +1,8 @@
 # PulseHealth Care Platform (`plusehealth`)
 
-**An Enterprise Telehealth, Atomic Slot Scheduling, Self-Hosted INR Payment Gateway & EHR Platform** built with **Node.js, Express, TypeScript, MongoDB, PDFKit, React 19, Tailwind CSS v4, TanStack Query v5, and Zustand**.
+**An Enterprise Telehealth, Atomic Slot Scheduling, Self-Hosted INR Payment Gateway & EHR Platform** built with **Node.js, Express, TypeScript, MongoDB, PDFKit, React 19, Tailwind CSS v4, Framer Motion, TanStack Query v5, and Zustand**.
 
-PulseHealth is engineered to MNC production standards: zero double-booking concurrency guarantees, HttpOnly rotating JWT sessions, self-hosted UPI/QR/Card INR checkout (**PulsePay**), time-scoped video consultation links with automatic expiration removal, clinician earnings & `12%` platform-fee settlement analytics, and SHA-256 signed vector PDF prescriptions.
+PulseHealth is engineered to MNC production standards: zero double-booking concurrency guarantees, HttpOnly rotating JWT sessions (`0` `401` noise on public loads via `/api/auth/session`), self-hosted UPI/QR/Card INR checkout (**PulsePay**), time-scoped video consultation links with automatic expiration removal, clinician earnings & `12%` platform-fee settlement analytics, SHA-256 signed vector PDF prescriptions, role-scoped dynamic clinical notifications, and a hardware-accelerated 3D spatial interface.
 
 ---
 
@@ -16,21 +16,22 @@ PulseHealth is engineered to MNC production standards: zero double-booking concu
 6. [Data Models & MongoDB Indexes](#data-models--mongodb-indexes)
 7. [Security, RBAC & HIPAA-Aligned Controls](#security-rbac--hipaa-aligned-controls)
 8. [Complete REST API Reference](#complete-rest-api-reference)
-9. [Frontend Workspaces & Production Optimization](#frontend-workspaces--production-optimization)
+9. [Frontend Workspaces & Performance Engineering](#frontend-workspaces--performance-engineering)
 10. [Deploying to Render (Production Cloud Guide)](#deploying-to-render-production-cloud-guide)
 11. [Local Environment Setup & Commands](#local-environment-setup--commands)
-12. [Seeded Data & Demo Credentials](#seeded-data--demo-credentials)
+12. [Seeded Staging Data Reference](#seeded-staging-data-reference)
 13. [Verification & Quality Pipeline](#verification--quality-pipeline)
+14. [Attribution](#attribution)
 
 ---
 
 ## Product & Engineering Highlights
 
 ### 1. Zero Race-Condition Booking Engine
-- **Distributed Slot Locks:** `SET key token NX PX 8000` with atomic Lua compare-and-delete release via Redis (`ioredis`), seamlessly falling back to a process-local atomic TTL lock store (`InMemoryRedisFallback`) when `REDIS_URL` is unset or unreachable.
+- **Distributed Slot Locks:** `SET key token NX PX 8000` with atomic Lua compare-and-delete release via Redis (`ioredis`), gracefully falling back to a bounded in-memory atomic TTL lock store (`InMemoryRedisFallback`, 2,000-entry bound + periodic cleanup) when `REDIS_URL` is unset or unreachable. Cache invalidation uses non-blocking Redis `SCAN` + `UNLINK`.
 - **MongoDB Partial Unique Index (`uniq_active_doctor_slot`):** Enforces at the WiredTiger storage-engine level that at most one non-cancelled appointment (`held | pending | confirmed | completed`) can occupy `(doctorId, date, timeSlot)` concurrently.
-- **Adaptive Transaction Wrapper (`runInTransaction`):** Automatically detects replica-set / `mongos` topology at startup. Uses full multi-document ACID transactions (`session.withTransaction`) on replica sets/Atlas, and atomic single-document transitions with explicit compensation rollback on standalone MongoDB.
-- **Temporary Slot Hold Sweeper:** `POST /api/appointments/hold` reserves a slot for `SLOT_HOLD_TTL_MINUTES` (default `5` minutes) with a live countdown timer inside the responsive split-pane booking canvas. Expired holds are swept automatically before slot reads and on a `30s` background interval.
+- **Batched Multi-Day Availability Lookups:** `findNextAvailableSlotForDoctor` pre-filters open shifts and loads uncached dates in a single batched MongoDB `.find({ date: { $in: missingDates } })` query instead of sequential per-day loops.
+- **Temporary Slot Hold Sweeper:** `POST /api/appointments/hold` reserves a slot for `SLOT_HOLD_TTL_MINUTES` (default `5` minutes) with a live countdown timer inside the responsive split-pane booking canvas.
 
 ### 2. Self-Hosted PulsePay INR Gateway (`/api/payments`)
 - **Zero Third-Party Payment SDKs:** Built natively in Express + Mongoose with idempotent `PaymentIntent` records (`pp_pi_...`), INR (`₹`) currency formatting, and HMAC-SHA256 signed gateway webhook logs.
@@ -42,17 +43,19 @@ PulseHealth is engineered to MNC production standards: zero double-booking concu
 - **Vector PDF Receipts & Auto-Refunds:** Generates downloadable A4 PulsePay GST/receipt invoices (`GET /api/payments/:intentId/receipt/pdf`), and cancelling any paid appointment automatically issues a refund transaction.
 
 ### 3. Time-Scoped Video Call Engine (`video.service.ts`)
-- **Unlocked Strictly After Paid Video Booking:** Paying via PulsePay and completing a `visitType: 'video'` booking automatically generates a shared consultation room link (`https://meet.jit.si/PulseHealth-...` by default) synchronized identically for both Doctor and Patient. Unpaid or in-person bookings do **not** receive a link.
-- **Custom Meet / Zoom / Teams Override:** Clinicians can switch any active paid video appointment to their clinic's Zoom (`zoom.us/j/...`), Google Meet (`meet.google.com/...`), or custom HTTPS room (`PATCH /api/appointments/:id/meeting-link`) or restore Instant Meet anytime before the slot ends.
-- **Automatic Removal When Booking Completes:** Links are valid strictly up to `scheduledEndUtc`. As soon as booking time completes (`now >= scheduledEndUtc`), or the appointment is marked `completed` / `cancelled` / `rescheduled` / Rx issued, the backend `$unset`s the meeting URL/code in MongoDB (stamped with `meetingRemovedAt`), omits `joinUrl` from API responses, and live client timers immediately remove the link from both portals.
+- **Unlocked Strictly After Paid Video Booking:** Completing payment via PulsePay for a `visitType: 'video'` booking automatically provisions an identical consultation room URL (`https://meet.jit.si/PulseHealth-...` by default) to both Patient and Attending Doctor portals. Unpaid or in-person visits do **not** receive a link.
+- **Custom Meet / Zoom / Teams Override:** Clinicians can switch any active paid video appointment to Zoom (`zoom.us/j/...`), Google Meet (`meet.google.com/...`), or custom HTTPS room URLs (`PATCH /api/appointments/:id/meeting-link`) or restore Instant Meet anytime before the slot ends.
+- **Automatic Removal on Completion / Expiration:** Valid strictly up to `scheduledEndUtc`. When booking time ends (`now >= scheduledEndUtc`), or the visit is marked `completed` / `cancelled` / `rescheduled` / Rx issued, the backend `$unset`s the meeting URL/code (stamping `meetingRemovedAt`), omits `joinUrl` from API responses, and client timers immediately remove links from both portals.
 
 ### 4. Doctor Earnings, Booking Analytics & 12% Platform Fee Settlement (`GET /api/doctors/me/analytics`)
-- **Multi-Window Tracking in Clinic Timezone:** Instant aggregation across **Today**, **Last 7 Days**, **This Month**, and **All Time** showing total bookings, completed visits, completion rate `%`, gross patient collections (`₹`), PulseHealth **12% Platform Fee Deducted**, and **88% Doctor Net Earnings**.
-- **Interactive 7-Day Trend & Payout Statement:** Visual 7-day volume/revenue chart, per-booking settlement ledger table, inline PulsePay PDF receipt inspection, and one-click RFC-4180 CSV payout export.
+- **Multi-Window Analytics in Clinic Timezone:** Covered-index aggregation across **Today**, **Last 7 Days**, **This Month**, and **All Time** with 15-second cache invalidation, displaying total bookings, completed visits, completion rate `%`, gross patient collections (`₹`), PulseHealth **12% Platform Fee Deducted**, and **88% Doctor Net Earnings**.
+- **Interactive 7-Day Trend & Payout Statement:** Visual 7-day volume/revenue chart, per-booking settlement ledger, inline PulsePay PDF receipt inspection, and one-click RFC-4180 CSV payout export.
 
-### 5. Clinical UX, EHR & Tamper-Evident Digital Rx
-- **Timezone-Accurate Scheduling:** Slots stored canonically in the doctor's IANA timezone and converted live via `Intl.DateTimeFormat` into the user's selected browser timezone.
-- **Interactive Prescription Builder:** Auto-calculates `dosesPerDay`, `doseTimes`, and `totalQuantity` from frequency codes (`QD`, `BID`, `TID`, `QID`, `QHS`, `PRN`, `1-0-1`, `1-1-1`, `1-0-0`, `0-0-1`), blocks issuance until documented patient allergies are acknowledged, inserts a longitudinal `MedicalRecord`, and streams A4 PDFKit Rx files signed with SHA-256 `verificationHash`.
+### 5. Role-Scoped Portals, 3D UI & Clinical Intelligence
+- **Dynamic Notification Center (`NotificationsCenterMenu`):** Full scrollable clinical inbox split into **Unread Notifications** and **Viewed Notifications** with live unread counter decrement, persistent per-user read state, click-to-navigate deep links, unread restore, and `Mark all read`.
+- **Interactive Company Overview & Sandbox (`/`):** Dedicated MNC home showcase featuring a 3D biometric neural lattice backdrop (`AmbientClinicalBackdrop`), cursor-tracked specular 3D depth cards (`Spatial3DCard`), Smart Symptom-to-Specialty Matcher, Live Atomic Hold / Video Auto-Purge / Allergy Guard simulator tabs, PulsePay INR calculator, and FAQ accordion.
+- **Dedicated Specialist Directory (`/doctors`):** Isolated to Guests and Patients (hidden from `doctor` and `admin` roles), with INR fee slider, ratings/specialty filters, `localStorage` Saved shortlist toggle, and a **Side-by-Side Specialist Comparison** matrix (`DoctorCompareDialog`, up to 3 doctors with `Lowest Fee` and `Top Rated` highlights).
+- **Tamper-Evident EHR & Adherence Checklist (`/patient`):** Live Next Consultation Spotlight, interactive daily dose adherence tracker (`Today's Interactive Medication Checklist`), computed BMI/Vitals summary, and SHA-256 vector Rx PDF downloads with automated allergy blocking.
 
 ---
 
@@ -60,16 +63,16 @@ PulseHealth is engineered to MNC production standards: zero double-booking concu
 
 ```mermaid
 flowchart TD
-    Browser["React 19 SPA (Vite)\nTailwind v4 + shadcn/ui + TanStack Query v5 + Zustand\nRoute-Split Lazy Chunks + PWA Icons/Manifest"]
-    Edge["Production Same-Origin Express Static / Vite Dev Proxy\n(/api, /healthz, and SPA Fallback)"]
+    Browser["React 19 SPA (Vite)\nTailwind v4 + Framer Motion + TanStack Query v5 + Zustand\nLazy Route Chunks (~98 kB entry JS) + 3D Canvas Backdrop + PWA Assets"]
+    Edge["Production Static Caching (1y immutable assets) / Vite Dev Proxy\n(/api, /healthz, and SPA Fallback)"]
 
     subgraph Server["Express API Server (:5000 / Render Web Service)"]
-        Middleware["Helmet CSP + CORS + RateLimit + NoSQL Sanitizer + Zod"]
+        Middleware["Helmet CSP + CORS + Gzip Compression + RateLimit + NoSQL Sanitizer + Zod"]
         Services["Core Domain Services\nauth · scheduling · appointment · video · payment · doctorAnalytics · ehr · pdf · audit"]
     end
 
-    Cache["cacheManager (./server/src/config/redis.ts)\nioredis (when REDIS_URL set) or Built-In In-Memory TTL + Locks"]
-    Mongo["MongoDB (Atlas / Local 8.3)\n9 Mongoose Models + uniq_active_doctor_slot Partial Index"]
+    Cache["cacheManager (./server/src/config/redis.ts)\nioredis (SCAN/UNLINK) or Bounded In-Memory TTL Cache & Locks"]
+    Mongo["MongoDB (Atlas / Local 8.3)\n9 Mongoose Models + Partial Unique Slot Index + Compound Analytics Indexes"]
 
     Browser --> Edge --> Middleware --> Services
     Services --> Cache
@@ -147,9 +150,9 @@ plusehealth/
 │   ├── vitest.config.ts                          # Serialized integration suite config
 │   ├── .env.example                              # Safe backend env template
 │   ├── src/
-│   │   ├── app.ts                                # Express factory + Helmet CSP + production SPA static serving
+│   │   ├── app.ts                                # Express factory + Helmet CSP + gzip compression + 1y asset cache
 │   │   ├── index.ts                              # Boot, auto-seed on empty DB, 30s hold & video link sweepers
-│   │   ├── config/                               # env.ts, db.ts, redis.ts
+│   │   ├── config/                               # env.ts, db.ts, redis.ts (SCAN eviction & bounded fallback)
 │   │   ├── models/                               # User, RefreshToken, DoctorProfile, PatientProfile, Appointment, PaymentIntent, Prescription, MedicalRecord, AuditLog
 │   │   ├── services/                             # auth, scheduling, appointment, video, payment, doctorAnalytics, ehr, pdf, audit
 │   │   ├── middleware/                           # auth, sanitize, validate, rateLimit, error
@@ -161,19 +164,19 @@ plusehealth/
 │   │   └── scripts/seed.ts                       # CLI seed runner + reusable populatePulseHealthData()
 │   └── tests/api.integration.test.ts             # Vitest + Supertest E2E & concurrency integration suite
 └── client/
-    ├── package.json                              # React 19 + Vite 7 + Tailwind v4 + Radix/shadcn
-    ├── vite.config.ts                            # Dev proxy + vendor manualChunks
-    ├── index.html                                # Favicon suite, manifest, theme-color & Open Graph tags
+    ├── package.json                              # React 19 + Vite 7 + Tailwind v4 + Framer Motion + Radix/shadcn
+    ├── vite.config.ts                            # Dev proxy + vendor manualChunks (react-vendor, radix-ui, query-http, ui-motion)
+    ├── index.html                                # Favicon suite, manifest, Outfit + Plus Jakarta Sans fonts, theme-color
     ├── .env.example
     ├── public/                                   # favicon.svg, favicon.ico, PNG manifest icons, site.webmanifest, robots.txt
     └── src/
-        ├── App.tsx                               # React.lazy route code-splitting, offline detector, ProtectedRoute
-        ├── index.css                             # Tailwind v4 dark/light design tokens
-        ├── hooks/usePulseHealthQueries.ts        # TanStack Query v5 queries & optimistic mutations
-        ├── lib/                                  # api.ts, avatarPresets.ts, calendar.ts, date.ts, qrEncoder.ts, utils.ts
+        ├── App.tsx                               # React.lazy route code-splitting, offline detector, ProtectedRoute, bottom-right Toaster
+        ├── index.css                             # Tailwind v4 dark/light design tokens, glass surfaces, 3D utilities, content-visibility
+        ├── hooks/usePulseHealthQueries.ts        # TanStack Query v5 queries, prefetch helpers & optimistic mutations
+        ├── lib/                                  # api.ts, avatarPresets.ts, calendar.ts, date.ts, prefetch.ts, qrEncoder.ts, utils.ts
         ├── stores/                               # authStore.ts, uiStore.ts
-        ├── components/                           # BookingModal (canvas), PulsePayCheckout, PulsePayQrCode, VideoCallCard, DoctorEarningsPanel, SlotSchedulePicker, Navbar, Footer, UI primitives
-        └── pages/                                # LandingDiscoveryPage, AuthPage, ProfilePage, PatientPortalPage, DoctorStationPage, AdminCenterPage
+        ├── components/                           # AmbientClinicalBackdrop, Spatial3DCard, InteractiveShowcaseTools, MncProductSections, CommandJumpDialog, NotificationsCenterMenu, DoctorCompareDialog, BookingModal, PulsePayCheckout, VideoCallCard, DoctorEarningsPanel, Navbar, Footer, UI primitives
+        └── pages/                                # LandingDiscoveryPage, FindDoctorsPage, CompanyInfoPage, AuthPage, ProfilePage, PatientPortalPage, DoctorStationPage, AdminCenterPage
 ```
 
 ---
@@ -186,23 +189,24 @@ plusehealth/
 | **RefreshToken** | `userId`, `familyId`, `tokenHash`, `replacedByTokenHash`, `revokedAt`, `expiresAt`, `userAgent`, `ipAddress` | `tokenHash` (unique), `expiresAt` (`expireAfterSeconds: 0`), `{ userId: 1, familyId: 1 }` |
 | **DoctorProfile** | `userId`, `specialty`, `licenseNumber`, `qualifications`, `consultationFee`, `currency`, `timezone`, `slotDurationMinutes`, `verificationStatus`, `workingShifts[]` | `userId` (unique), `licenseNumber` (unique), `{ verificationStatus: 1, specialty: 1, rating: -1 }` |
 | **PatientProfile** | `userId`, `dateOfBirth`, `gender`, `bloodGroup`, `allergies[]`, `chronicConditions[]`, `currentMedications[]`, `insuranceProvider`, `latestVitals` | `userId` (unique) |
-| **Appointment** | `appointmentCode`, `patientId`, `doctorId`, `date`, `timeSlot`, `scheduledStartUtc`, `scheduledEndUtc`, `visitType`, `status`, `paymentStatus`, `meetingProvider`, `meetingLink`, `meetingExpiresAt`, `meetingRemovedAt`, `review` | **`uniq_active_doctor_slot`:** unique `{ doctorId: 1, date: 1, timeSlot: 1 }` where `status: { $in: ['held', 'pending', 'confirmed', 'completed'] }`; `{ patientId: 1, scheduledStartUtc: -1 }`; `{ doctorId: 1, date: 1, status: 1 }`; `meetingExpiresAt` |
+| **Appointment** | `appointmentCode`, `patientId`, `doctorId`, `date`, `timeSlot`, `scheduledStartUtc`, `scheduledEndUtc`, `visitType`, `status`, `paymentStatus`, `meetingProvider`, `meetingLink`, `meetingExpiresAt`, `meetingRemovedAt`, `review` | **`uniq_active_doctor_slot`:** unique `{ doctorId: 1, date: 1, timeSlot: 1 }` where `status: { $in: ['held', 'pending', 'confirmed', 'completed'] }`; `{ patientId: 1, scheduledStartUtc: -1 }`; `{ doctorId: 1, date: 1, status: 1 }`; `{ doctorId: 1, status: 1, scheduledStartUtc: -1 }`; `{ status: 1, scheduledEndUtc: 1 }`; `{ status: 1, holdExpiresAt: 1 }`; `meetingExpiresAt` |
 | **PaymentIntent** | `intentId`, `clientSecret`, `idempotencyKey`, `patientId`, `doctorId`, `appointmentId`, `amount`, `currency`, `status`, `paymentMethodType`, `transactionReference`, `receiptNumber`, `webhookEvents[]` | `intentId` (unique), `clientSecret` (unique), `idempotencyKey` (sparse unique), `{ patientId: 1 }`, `{ doctorId: 1 }` |
 | **Prescription** | `prescriptionNumber`, `verificationHash`, `appointmentId`, `patientId`, `doctorId`, `diagnosis`, `icd10Code`, `medications[]`, `allergyAcknowledged` | `prescriptionNumber` (unique), `appointmentId` (unique), `{ patientId: 1, issuedAt: -1 }`, `{ doctorId: 1, issuedAt: -1 }` |
 | **MedicalRecord** | `patientId`, `doctorId`, `appointmentId`, `prescriptionId`, `recordType`, `title`, `summary`, `attachments[]`, `recordedAt` | `{ patientId: 1, recordedAt: -1 }` |
-| **AuditLog** | `actorId`, `actorRole`, `actorEmail`, `action`, `resourceType`, `resourceId`, `outcome`, `ipAddress`, `metadata`, `createdAt` | `{ createdAt: -1 }`, `{ resourceType: 1, resourceId: 1, createdAt: -1 }` |
+| **AuditLog** | `actorId`, `actorRole`, `actorEmail`, `action`, `resourceType`, `resourceId`, `outcome`, `ipAddress`, `metadata`, `createdAt` | `{ createdAt: -1 }`, `{ outcome: 1, createdAt: -1 }`, `{ resourceType: 1, resourceId: 1, createdAt: -1 }` |
 
 ---
 
 ## Security, RBAC & HIPAA-Aligned Controls
 
-- **Cookie-Based JWT Rotation:** Access (`15m`) and refresh (`7d`) tokens are issued strictly as `httpOnly`, `sameSite: 'lax'`, `path: '/'` cookies (`secure` automatically enabled when `NODE_ENV=production` or `COOKIE_SECURE=true` behind Render's TLS proxy).
-- **Token Reuse Family Revocation:** Reusing any rotated `refreshToken` triggers `TOKEN_REUSE_DETECTED` (`401`) and immediately revokes every device session in that `familyId`.
+- **Cookie-Based JWT Rotation & Clean Session Bootstrap:** Access (`15m`) and refresh (`7d`) tokens are stored in `httpOnly` cookies (`sameSite` auto-negotiated for cross-origin Render deployments). `GET /api/auth/session` performs quiet session bootstrapping for visitors without triggering `401` console noise, while protected endpoints enforce `requireAuth` (`401`).
+- **Token Reuse Family Revocation:** Reusing any rotated `refreshToken` triggers `TOKEN_REUSE_DETECTED` (`401`) and revokes every device session in that `familyId`.
 - **RBAC & Strict Privacy Boundaries:**
-  - `patient`: Accesses only their own bookings, payments, EHR records, and prescriptions. Never exposed internal doctor platform-fee deductions.
-  - `doctor`: Accesses analytics (`GET /api/doctors/me/analytics`), queue, EHR records for patients they treat, prescriptions, and custom Zoom/Google Meet room overrides only on their own paid appointments.
-  - `admin`: Reviews clinician credentials, monitors telemetry, inspects PulsePay gateway fee collections, and searches immutable `AuditLog` entries.
-- **Input Sanitization & CSP:** Recursive NoSQL key/control-character sanitization (`sanitizeInput`) paired with Helmet CSP allowing Google Fonts, SVG/PNG icons, and `blob:` vector PDF `<iframe />` previews.
+  - `patient`: Accesses specialist booking directory (`/doctors`), personal bookings, payments, EHR records, and prescriptions. Never exposed internal doctor platform-fee deductions.
+  - `doctor`: Role-isolated navigation without patient discovery (`Find Doctors` hidden in Navbar, Home, Footer, Quick Jump, and guarded on `/doctors`); accesses `GET /api/doctors/me/analytics`, consultation queue, patient EHR inspection, Rx issuance, and custom Zoom/Google Meet overrides.
+  - `admin`: Reviews clinician credentials, monitors `$facet` system telemetry, inspects PulsePay gateway fee collections, and searches audit logs.
+- **No Exposed Credentials on Auth UI:** Login and registration forms at `/auth` contain zero pre-filled or quick-fill credential shortcuts.
+- **Input Sanitization & CSP:** Recursive NoSQL key/control-character sanitization (`sanitizeInput`) paired with Helmet CSP supporting Google Fonts, SVG/PNG icons, and `blob:` vector PDF previews.
 
 ---
 
@@ -215,7 +219,8 @@ All API responses return normalized envelopes:
 ### Health & Authentication
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/healthz` | Public | Uptime, MongoDB connection/transaction topology, and cache mode (`redis` or `memory`) |
+| `GET` | `/healthz` | Public | Uptime, MongoDB connection/transaction topology, and cache mode (`redis` or `memory`) with `Cache-Control: no-store` |
+| `GET` | `/api/auth/session` | Optional | Quietly restores active user session or rotates valid refresh cookie (`200 { data: null }` when signed out) |
 | `POST` | `/api/auth/signup` | Public | Register `patient` or `doctor` with profile creation and auth cookies |
 | `POST` | `/api/auth/login` | Public | Verify password and set rotating HttpOnly JWT cookies |
 | `POST` | `/api/auth/refresh` | Cookie | Rotate refresh token pair with reuse detection |
@@ -230,9 +235,9 @@ All API responses return normalized envelopes:
 ### Doctors, Analytics & EHR
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/doctors` | Public | Directory search by specialty, fee range (INR), rating, and live next slot |
+| `GET` | `/api/doctors` | Public | Cached directory search by specialty, INR fee range, rating, and batched next slot (`Cache-Control: public, max-age=15, stale-while-revalidate=30`) |
 | `GET` | `/api/doctors/:id`, `/api/doctors/:id/slots` | Public / Opt | Clinician profile and live timezone-converted slot availability |
-| `GET` | `/api/doctors/me/analytics` | `doctor` | Today / 7d / Month / All-Time bookings, Gross INR, 12% Platform Fee, Net Payout, trend, ledger |
+| `GET` | `/api/doctors/me/analytics` | `doctor` | Cached Today / 7d / Month / All-Time bookings, Gross INR, 12% Platform Fee, 88% Net Payout, trend, ledger |
 | `PUT` / `PATCH` | `/api/doctors/me/schedule`, `/api/doctors/me/profile` | `doctor` | Update shifts, slot duration, buffers, blocked dates, fee, and clinic bio |
 | `GET` / `PUT` | `/api/patients/me`, `/api/patients/:patientId/records` | Role-Scoped | Manage allergies/vitals/demographics and inspect longitudinal EHR + prescriptions |
 
@@ -254,132 +259,107 @@ All API responses return normalized envelopes:
 | --- | --- | --- | --- |
 | `POST` / `GET` | `/api/prescriptions`, `/:id`, `/:id/pdf` | Role-Scoped | Issue allergy-checked Rx, auto-complete appointment, remove video link, stream vector PDF |
 | `POST` / `GET` | `/api/payments/intents`, `/:intentId/confirm`, `/`, `/:intentId/receipt/pdf` | Role-Scoped | PulsePay INR gateway (`upi_qr`, `upi_id`, Luhn `card`, `netbanking`, `wallet`) & PDF receipts |
-| `GET` / `PATCH` | `/api/admin/metrics`, `/doctors`, `/doctors/:id/verify`, `/audit-logs` | `admin` | Platform KPIs, clinician verification workflow, and audit trail exploration |
+| `GET` / `PATCH` | `/api/admin/metrics`, `/doctors`, `/doctors/:id/verify`, `/audit-logs` | `admin` | `$facet` platform telemetry, clinician verification queue, and audit trail exploration |
 
 ---
 
-## Frontend Workspaces & Production Optimization
+## Frontend Workspaces & Performance Engineering
 
-- **Route-Level Code Splitting ([App.tsx](file:///S:/doctor/client/src/App.tsx)):** All six routes (`LandingDiscoveryPage`, `AuthPage`, `PatientPortalPage`, `DoctorStationPage`, `AdminCenterPage`, `ProfilePage`) load via `React.lazy` + `<Suspense>` skeleton fallbacks so every page bundle stays lightweight (`16–59 kB`).
-- **PWA & Asset Readiness (`client/public/`):** Includes SVG favicon, multi-size `.ico` (`16/32/48`), PNG manifest icons (`96`, `180`, `192`, `512`), `site.webmanifest`, `robots.txt`, and live `/healthz` operational status indicator in [Footer.tsx](file:///S:/doctor/client/src/components/Footer.tsx).
-- **Six Role Workspaces:**
-  - `/` — **Specialist Discovery & Booking Canvas**: INR filtering, `DoctorDetailDialog`, interactive `BookingModal` canvas with slot countdown & inline PulsePay INR checkout.
-  - `/patient` — **Patient Health Portal**: Active Meet/Zoom consultation launcher with live auto-expiry timer, `.ics` export, Daily Medication Timing Guide, EHR timeline, Health Profile, Payments/Receipts, and PDF Rx viewer.
-  - `/doctor` — **Doctor Consultation Station**: Executive Today / Last 7 Days / This Month / All-Time KPIs, `12%` platform fee settlement tracking, 7-day trend visualization, CSV payout export, live Queue search, custom Zoom/Meet link editor, Patient EHR inspector, and Digital Rx builder.
-  - `/admin` — **Admin Command Center**: Telemetry KPIs, doctor license verification queue, PulsePay INR gateway & commission ledger, and audit log viewer.
-  - `/profile` — **Unified Profile & Session Security**: Curated avatar icon picker, password strength updater, reset workflow, active device session revocation, and role settings.
-  - `/auth` — **Authentication & Demo Switcher**: Cookie login, signup, recovery flow, and instant one-click demo access.
+- **Route & Vendor Bundle Optimization ([vite.config.ts](file:///S:/doctor/client/vite.config.ts), [App.tsx](file:///S:/doctor/client/src/App.tsx)):** Splits `react-vendor`, `radix-ui`, `query-http`, and `ui-motion` into dedicated browser-cached chunks alongside `React.lazy` page bundles (keeping main app entry JS under `100 kB` raw / `~30 kB` gzip).
+- **Zero-Reflow 3D & Hover Prefetching:** [Spatial3DCard.tsx](file:///S:/doctor/client/src/components/Spatial3DCard.tsx) caches element bounding geometry on `pointerenter`, [AmbientClinicalBackdrop.tsx](file:///S:/doctor/client/src/components/AmbientClinicalBackdrop.tsx) uses squared-distance culling + tab-visibility gating, and [prefetch.ts](file:///S:/doctor/client/src/lib/prefetch.ts) warms lazy chunks and `/doctors` directory queries on link hover/focus.
+- **PWA, Command Palette & Corporate Footer:** Full favicon suite, `site.webmanifest`, `robots.txt`, role-scoped `Ctrl+K` Quick Jump palette ([CommandJumpDialog.tsx](file:///S:/doctor/client/src/components/CommandJumpDialog.tsx)), live `/healthz` operational dot, and corporate routes:
+  - `/` — **Flagship Company Home & Interactive Care Sandbox**
+  - `/doctors` — **Verified Specialist Directory, Shortlist & Side-by-Side Comparison**
+  - `/patient` — **Patient Health Portal** (Spotlight, Medication Adherence Checklist, Video Calls, EHR, Payments)
+  - `/doctor` — **Doctor Consultation Station** (Queue Progress, Analytics & 12% Fee Ledger, Shift Scheduler, Rx Builder)
+  - `/admin` — **Admin Command Center** (Verification, HIPAA Audit Explorer, PulsePay Commission Ledger)
+  - `/profile` — **Unified Profile & Session Security**
+  - `/auth` — **Clean Authentication** (Sign In, Create Patient/Doctor Account, Password Reset)
+  - `/about`, `/security`, `/privacy`, `/terms`, `/contact` — **Corporate, Trust & Compliance Hub**
 
 ---
 
 ## Deploying to Render (Production Cloud Guide)
 
 PulseHealth deploys cleanly as **two dedicated Render services** from the same GitHub repository (`ShreyanshJain105/plusehealth`):
-1. **Backend Web Service** (`Root Directory: server`) — Node.js Express API, MongoDB connection, 30s background hold/video-link sweepers, PulsePay INR gateway, and vector PDFKit streaming.
-2. **Frontend Static Site** (`Root Directory: client`) — React 19 + Vite production bundle connected to your Backend Web Service URL via `VITE_API_URL`.
+1. **Backend Web Service** (`Root Directory: server`)
+2. **Frontend Static Site** (`Root Directory: client`)
 
-### Step 1: Provision a Free MongoDB Atlas Database
-1. Create a free cluster on [MongoDB Atlas](https://www.mongodb.com/atlas) (M0 Sandbox).
+### Step 1: Provision a MongoDB Atlas Database
+1. Create a free M0 cluster on [MongoDB Atlas](https://www.mongodb.com/atlas).
 2. Under **Network Access**, allow Render outbound connections (`0.0.0.0/0` for dynamic free-tier IPs).
-3. Copy your SRV connection string, for example:
-   `mongodb+srv://<username>:<password>@cluster0.xxxxx.mongodb.net/pulsehealth?retryWrites=true&w=majority`
-
----
+3. Copy your SRV connection string (`mongodb+srv://.../pulsehealth?retryWrites=true&w=majority`).
 
 ### Step 2: Deploy Backend Web Service (`./server`)
-1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Web Service**.
-2. Connect repository **`ShreyanshJain105/plusehealth`** (`main` branch) and configure:
-   - **Name:** `plusehealth-api` (or your preferred backend name)
+1. On [Render Dashboard](https://dashboard.render.com/), create **New Web Service** connected to `ShreyanshJain105/plusehealth` (`main` branch):
    - **Root Directory:** `server`
-   - **Runtime:** `Node`
    - **Build Command:** `npm install && npm run build`
    - **Start Command:** `npm start`
    - **Health Check Path:** `/healthz`
-3. Add the following **Environment Variables** on the Backend Web Service:
+2. Configure **Environment Variables**:
 
 | Variable | Value | Purpose |
 | --- | --- | --- |
-| `NODE_ENV` | `production` | Enables production Express logging & defaults |
-| `MONGODB_URI` | `mongodb+srv://...` | Your MongoDB Atlas connection string |
-| `CLIENT_URL` | `https://<your-frontend>.onrender.com` | Exact Frontend Static Site URL (for CORS & CSP `frame-ancestors`) |
+| `NODE_ENV` | `production` | Enables production logging, compression & immutable asset caching defaults |
+| `MONGODB_URI` | `mongodb+srv://...` | MongoDB Atlas connection string |
+| `CLIENT_URL` | `https://<your-frontend>.onrender.com` | Exact Frontend Static Site URL (CORS & CSP `frame-ancestors`) |
 | `COOKIE_SECURE` | `true` | Sends HttpOnly JWT cookies exclusively over HTTPS |
-| `COOKIE_SAME_SITE` | `none` | Required for cross-origin HttpOnly cookies between separate Frontend & Backend Render domains |
+| `COOKIE_SAME_SITE` | `none` | Required for cross-origin HttpOnly cookies across separate Render subdomains |
 | `SERVE_CLIENT` | `false` | Disables bundled SPA static serving since Frontend runs separately |
-| `AUTO_SEED_ON_EMPTY` | `true` | Automatically seeds 10 INR specialists, patients & demo visits once when DB is empty |
-| `JWT_ACCESS_SECRET` | *(Generate random 32+ char string)* | Signs 15-min access JWTs |
-| `JWT_REFRESH_SECRET` | *(Generate random 32+ char string)* | Signs 7-day rotating refresh JWTs |
+| `AUTO_SEED_ON_EMPTY` | `true` | Automatically seeds initial specialties, doctors & reference clinical data when DB is empty |
+| `JWT_ACCESS_SECRET` | *(32+ char random string)* | Signs 15-min access JWTs |
+| `JWT_REFRESH_SECRET` | *(32+ char random string)* | Signs 7-day rotating refresh JWTs |
 | `JWT_ACCESS_EXPIRES_IN` | `15m` | Access token TTL |
 | `JWT_REFRESH_EXPIRES_IN` | `7d` | Refresh token TTL |
 | `SLOT_HOLD_TTL_MINUTES` | `5` | Temporary slot hold expiration window |
-| `REDIS_URL` | *(Optional)* | Optional Redis URL (leave blank to use built-in in-memory TTL & locks) |
-
-4. Deploy the backend and note its live URL (for example `https://plusehealth-api.onrender.com`). Confirm `https://plusehealth-api.onrender.com/healthz` returns `{"success":true,"data":{"status":"ok",...}}`.
-
----
+| `REDIS_URL` | *(Optional)* | Leave blank for bounded in-memory TTL & locks |
 
 ### Step 3: Deploy Frontend Static Site (`./client`)
-1. Open [Render Dashboard](https://dashboard.render.com/) -> **New +** -> **Static Site**.
-2. Connect repository **`ShreyanshJain105/plusehealth`** (`main` branch) and configure:
-   - **Name:** `plusehealth` (or your preferred frontend name)
+1. On Render Dashboard, create **New Static Site** connected to `ShreyanshJain105/plusehealth` (`main` branch):
    - **Root Directory:** `client`
    - **Build Command:** `npm install && npm run build`
    - **Publish Directory:** `dist`
-3. Add **Environment Variable** on the Frontend Static Site:
-
-| Variable | Value | Purpose |
-| --- | --- | --- |
-| `VITE_API_URL` | `https://plusehealth-api.onrender.com/api` | Points Axios API requests, `/healthz` footer monitor & PDF links to your Backend service |
-
-4. Under **Redirects / Rewrites** in the Static Site settings, add a **Rewrite** rule so React Router routes (`/patient`, `/doctor`, `/admin`, `/profile`, `/auth`) work on direct page refresh:
-   - **Source:** `/*`
-   - **Destination:** `/index.html`
-   - **Action:** `Rewrite`
-5. Once deployed, verify that **`CLIENT_URL`** on your **Backend Web Service** matches the exact Frontend URL (no trailing slash) and trigger a quick backend restart if you changed `CLIENT_URL`.
+2. Set Environment Variable `VITE_API_URL` = `https://<your-backend>.onrender.com/api`.
+3. Under **Redirects / Rewrites**, add a **Rewrite** rule so all React Router routes (`/doctors`, `/patient`, `/doctor`, `/admin`, `/profile`, `/auth`, `/about`, `/privacy`, `/terms`, `/security`, `/contact`) load cleanly on refresh:
+   - **Source:** `/*` -> **Destination:** `/index.html` -> **Action:** `Rewrite`.
 
 ---
 
 ## Local Environment Setup & Commands
 
 ### Prerequisites
-- **Node.js:** v20+ (verified on Node `v24.21.0` & npm `12.0.2`)
+- **Node.js:** v20+ (verified on Node `v24.21.0`)
 - **MongoDB:** Running locally on `127.0.0.1:27017` (verified on MongoDB `8.3`)
 - **Redis (Optional):** Set `REDIS_URL` in `server/.env` if available; leave blank for built-in in-memory cache & locks.
 
-### Root Commands (Run from repository root)
+### Root Commands
 ```powershell
-# 1. Install all dependencies
 npm run install:all
-
-# 2. Configure local env files from templates if needed
 Copy-Item server\.env.example server\.env
 Copy-Item client\.env.example client\.env
-
-# 3. Seed realistic INR specialists, patients, live video calls & PulsePay txns
 npm run seed
-
-# 4. Run Express API (:5000) + Vite SPA (:5173) concurrently
 npm run dev
+```
 
-# 5. Production build & unified server start
-npm run build
-npm start
-
-# 6. Full quality verification
+For production builds and checks:
+```powershell
 npm run typecheck
 npm run lint
+npm run build
 npm run test
+npm start
 ```
 
 ---
 
-## Seeded Data & Demo Credentials
+## Seeded Staging Data Reference
 
-Running `npm run seed` (or first boot with `AUTO_SEED_ON_EMPTY=true`) seeds **1 Admin, 10 Doctors (9 verified, 1 pending, INR pricing), 10 Patients, 10 Appointments (including an active today live-window video consultation + recent completed consultations across Today / Last 7 Days), 5 PulsePay Transactions, 1 Verified Prescription, and Audit Logs**:
+Running `npm run seed` populates **1 Admin, 10 Doctors (9 verified INR specialists, 1 pending verification), 10 Patients, Sample Appointments, 5 PulsePay Transactions, Verified Digital Prescriptions, and Audit Logs** for local testing (`server/src/scripts/seed.ts`):
 
-| Role | Email | Password | Profile Details |
+| Role | Email | Default Local Password | Profile Details |
 | --- | --- | --- | --- |
 | **Admin** | `admin@pulsehealth.io` | `Admin@1234` | Claire Mercer — Admin Command Center |
-| **Doctor (Verified)** | `dr.elena@pulsehealth.io` | `Doctor@1234` | Dr. Elena Vance — Cardiology (`₹1,499`, Mumbai) — Includes Today/7d/Month analytics & live video visit |
+| **Doctor (Verified)** | `dr.elena@pulsehealth.io` | `Doctor@1234` | Dr. Elena Vance — Cardiology (`₹1,499`, Mumbai) |
 | **Doctor (Verified)** | `dr.arjun@pulsehealth.io` | `Doctor@1234` | Dr. Arjun Mehta — Neurology (`₹1,799`, Mumbai) |
 | **Doctor (Verified)** | `dr.maya@pulsehealth.io` | `Doctor@1234` | Dr. Maya Patel — Dermatology (`₹999`, Ahmedabad) |
 | **Doctor (Verified)** | `dr.marcus@pulsehealth.io` | `Doctor@1234` | Dr. Marcus Thorne — Internal Medicine (`₹799`, New Delhi) |
@@ -389,12 +369,17 @@ Running `npm run seed` (or first boot with `AUTO_SEED_ON_EMPTY=true`) seeds **1 
 | **Doctor (Verified)** | `dr.kabir@pulsehealth.io` | `Doctor@1234` | Dr. Kabir Malhotra — Psychiatry (`₹1,599`, New Delhi) |
 | **Doctor (Verified)** | `dr.nisha@pulsehealth.io` | `Doctor@1234` | Dr. Nisha Menon — Ophthalmology (`₹899`, Chennai) |
 | **Doctor (Pending)** | `dr.sofia@pulsehealth.io` | `Doctor@1234` | Dr. Sofia Alvarez — Pediatrics (`₹1,099`, Bengaluru, pending admin approval) |
-| **Patient 1** | `patient1@pulsehealth.io` | `Patient@1234` | Maya Lin (Allergies: `Penicillin`, `Sulfa Drugs`; live video call + scheduled Meet + Rx history) |
-| **Patients 2–10** | `patient2@pulsehealth.io` .. `patient10@pulsehealth.io` | `Patient@1234` | Multi-timezone patient profiles across blood groups and clinical conditions |
+| **Patients 1–10** | `patient1@pulsehealth.io` .. `patient10@pulsehealth.io` | `Patient@1234` | Multi-timezone patient accounts across clinical histories |
 
 ---
 
 ## Verification & Quality Pipeline
 
-- **Windows Application Control Note:** Native `@rollup/rollup-win32-x64-msvc` binaries are blocked on this host policy (`ERR_DLOPEN_FAILED`), so both [server/package.json](file:///S:/doctor/server/package.json) and [client/package.json](file:///S:/doctor/client/package.json) override `rollup` with `npm:@rollup/wasm-node@4.70.0` (which runs portably on Windows, macOS, and Linux Render containers).
-- **Automated Integration Suite ([api.integration.test.ts](file:///S:/doctor/server/tests/api.integration.test.ts)):** Covers health checks, cookie JWT rotation & token reuse revocation, NoSQL sanitization, RBAC boundaries, 10-way concurrent slot-booking race lock (`1 × 201`, `9 × 409`), allergy prescription guard & vector PDF streaming, PulsePay INR methods/refunds/receipt PDFs, time-scoped Meet/Zoom video link generation & expiration auto-removal, and Doctor multi-period analytics with `12%` platform fee deduction.
+- **Windows Application Control Compatibility:** Both [server/package.json](file:///S:/doctor/server/package.json) and [client/package.json](file:///S:/doctor/client/package.json) pin `"rollup": "npm:@rollup/wasm-node@4.70.0"` inside `overrides` so builds run cleanly across Windows policy environments as well as macOS and Linux Render containers.
+- **Automated Integration Suite ([api.integration.test.ts](file:///S:/doctor/server/tests/api.integration.test.ts)):** Verifies `/healthz`, cookie JWT rotation & reuse revocation, NoSQL sanitization, RBAC boundaries, 10-way concurrent slot-booking race lock (`1 × 201`, `9 × 409`), allergy prescription guard & vector PDF streaming, PulsePay INR methods/refunds/receipt PDFs, and time-scoped Meet/Zoom link generation & auto-removal.
+
+---
+
+## Attribution
+
+**Developed and tested by Shreyansh Jain, Associate QA**

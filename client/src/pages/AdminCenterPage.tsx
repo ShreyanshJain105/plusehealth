@@ -4,10 +4,10 @@ import {
   Activity,
   AlertTriangle,
   CheckCircle2,
-  DollarSign,
   FileCheck2,
   FileText,
   GraduationCap,
+  IndianRupee,
   MapPin,
   Receipt,
   RefreshCw,
@@ -270,7 +270,7 @@ export function AdminCenterPage() {
             <CardHeader className="pb-1">
               <CardDescription className="flex items-center justify-between">
                 <span>Projected Consultation Revenue</span>
-                <DollarSign className="size-4 text-emerald-600 dark:text-emerald-400" />
+                <IndianRupee className="size-4 text-emerald-600 dark:text-emerald-400" />
               </CardDescription>
               <CardTitle className="tabular-nums text-2xl">
                 {formatCurrency(metrics.revenueProjected)}
