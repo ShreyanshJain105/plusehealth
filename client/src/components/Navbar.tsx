@@ -47,7 +47,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useLogoutMutation } from '@/hooks/usePulseHealthQueries';
 import { prefetchDestination } from '@/lib/prefetch';
@@ -152,7 +151,7 @@ export function Navbar() {
   return (
     <header className="glass-header sticky top-0 z-40 border-b">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3 lg:gap-5">
+        <div className="flex min-w-0 flex-1 items-center gap-3 lg:gap-4">
           <Link
             to="/"
             className="flex shrink-0 items-center gap-2.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -168,7 +167,10 @@ export function Navbar() {
             </div>
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-0.5 md:flex lg:gap-1">
+          <nav
+            aria-label="Primary navigation"
+            className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex xl:gap-1"
+          >
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isNavItemActive(location.pathname, location.search, item.to);
@@ -179,14 +181,21 @@ export function Navbar() {
                   onMouseEnter={() => prefetchDestination(item.to, queryClient)}
                   onFocus={() => prefetchDestination(item.to, queryClient)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors xl:px-2.5 xl:text-sm',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors xl:px-2.5 xl:text-sm',
                     active
                       ? 'bg-accent text-accent-foreground'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                   )}
                 >
                   <Icon className="size-3.5 shrink-0 xl:size-4" />
-                  {item.label}
+                  {item.mobileLabel ? (
+                    <>
+                      <span className="xl:hidden">{item.mobileLabel}</span>
+                      <span className="hidden xl:inline">{item.label}</span>
+                    </>
+                  ) : (
+                    item.label
+                  )}
                 </Link>
               );
             })}
@@ -199,11 +208,14 @@ export function Navbar() {
             <Select value={displayTimezone} onValueChange={setDisplayTimezone}>
               <SelectTrigger
                 aria-label="Display timezone"
-                className="h-8 w-[142px] bg-background/80 text-xs xl:w-[172px]"
+                title={`Timezone: ${displayTimezone}`}
+                className="h-8 w-8 justify-center bg-background/80 px-0 text-xs 2xl:w-[164px] 2xl:justify-between 2xl:px-2.5 [&>svg:last-child]:hidden 2xl:[&>svg:last-child]:block"
               >
                 <div className="flex items-center gap-1.5 truncate">
                   <Clock className="text-primary size-3.5 shrink-0" />
-                  <SelectValue placeholder="Timezone" />
+                  <span className="sr-only 2xl:not-sr-only 2xl:inline">
+                    <SelectValue placeholder="Timezone" />
+                  </span>
                 </div>
               </SelectTrigger>
               <SelectContent align="end">
@@ -238,24 +250,6 @@ export function Navbar() {
 
           {user && <NotificationsCenterMenu />}
 
-          {user && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  onClick={() => navigate('/profile')}
-                  aria-label="Open profile and password settings"
-                  className="size-8 bg-background/80"
-                >
-                  <UserCircle2 className="text-primary size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Profile &amp; Password Settings</TooltipContent>
-            </Tooltip>
-          )}
-
           {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -273,7 +267,7 @@ export function Navbar() {
                   <span className="hidden max-w-[110px] truncate text-xs font-semibold sm:inline">
                     {user.firstName}
                   </span>
-                  <Badge variant="secondary" className="hidden px-1.5 py-0 text-[10px] lg:inline-flex">
+                  <Badge variant="secondary" className="hidden px-1.5 py-0 text-[10px] xl:inline-flex">
                     {portalInfo?.badgeLabel}
                   </Badge>
                   <ChevronDown className="text-muted-foreground size-3.5" />
@@ -347,8 +341,8 @@ export function Navbar() {
         className="from-primary via-cyan-500 to-emerald-500 h-[2px] w-full bg-gradient-to-r opacity-75"
       />
 
-      {/* Responsive mobile navigation bar */}
-      <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5 md:hidden">
+      {/* Responsive mobile & tablet navigation bar */}
+      <div className="flex items-center justify-between gap-2 border-t px-3 py-1.5 sm:px-6 lg:hidden">
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
           {navItems.map((item) => {
             const active = isNavItemActive(location.pathname, location.search, item.to);

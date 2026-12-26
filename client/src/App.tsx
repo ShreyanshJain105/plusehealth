@@ -253,7 +253,7 @@ export function App() {
             </main>
             <Footer />
           </div>
-          <Toaster />
+          <Toaster position="bottom-right" />
         </BrowserRouter>
       </QueryClientProvider>
     </ErrorBoundary>
