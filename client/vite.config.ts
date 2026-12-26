@@ -10,13 +10,49 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  esbuild: {
+    drop: ['debugger'],
+  },
   build: {
+    target: 'es2022',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'react-vendor': ['react', 'react-dom', 'react-router-dom'],
-          'query-http': ['@tanstack/react-query', 'axios', 'zustand', 'zod'],
-          'ui-motion': ['framer-motion', 'lucide-react', 'sonner'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            id.includes('/react-dom/') ||
+            id.includes('/react-router-dom/') ||
+            id.includes('/react-router/') ||
+            id.includes('/react/') ||
+            id.includes('\\react-dom\\') ||
+            id.includes('\\react-router-dom\\') ||
+            id.includes('\\react-router\\') ||
+            id.includes('\\react\\')
+          ) {
+            return 'react-vendor';
+          }
+          if (
+            id.includes('@tanstack/react-query') ||
+            id.includes('/axios/') ||
+            id.includes('\\axios\\') ||
+            id.includes('/zustand/') ||
+            id.includes('\\zustand\\') ||
+            id.includes('/zod/') ||
+            id.includes('\\zod\\')
+          ) {
+            return 'query-http';
+          }
+          if (
+            id.includes('framer-motion') ||
+            id.includes('lucide-react') ||
+            id.includes('sonner')
+          ) {
+            return 'ui-motion';
+          }
+          if (id.includes('@radix-ui/')) {
+            return 'radix-ui';
+          }
+          return undefined;
         },
       },
     },

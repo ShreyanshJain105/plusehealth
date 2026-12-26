@@ -66,7 +66,9 @@ const queryClient = new QueryClient({
     queries: {
       retry: 1,
       refetchOnWindowFocus: false,
-      staleTime: 30_000,
+      refetchOnReconnect: true,
+      staleTime: 45_000,
+      gcTime: 10 * 60_000,
     },
   },
 });
@@ -122,7 +124,7 @@ function ProtectedRoute({
             <Button asChild variant="outline">
               <Link to="/">
                 <Home className="size-4" />
-                Find Doctors
+                Home Overview
               </Link>
             </Button>
           </CardFooter>
@@ -148,7 +150,7 @@ function NotFoundFallback() {
           <Button asChild>
             <Link to="/">
               <Home className="size-4" />
-              Back to Specialist Directory
+              Back to Home Overview
             </Link>
           </Button>
         </CardFooter>

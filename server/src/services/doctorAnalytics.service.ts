@@ -1,4 +1,5 @@
 import { AppError } from '../config/db.js';
+import { cacheManager } from '../config/redis.js';
 import { Appointment, DoctorProfile, User } from '../models/index.js';
 import type {
   AppointmentPaymentStatus,
@@ -79,7 +80,15 @@ function accumulateAnalyticsWindow(
  * net doctor payout, 7-day trend series, and recent settlement ledger in the doctor's clinic timezone.
  */
 export async function getDoctorAnalytics(doctorProfileId: string): Promise<DoctorAnalyticsDTO> {
-  const doctor = await DoctorProfile.findById(doctorProfileId).lean();
+  const cacheKey = `doctor:analytics:${doctorProfileId}`;
+  const cached = await cacheManager.getJson<DoctorAnalyticsDTO>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const doctor = await DoctorProfile.findById(doctorProfileId)
+    .select('timezone currency consultationFee')
+    .lean();
   if (!doctor) {
     throw new AppError('Doctor profile not found.', 404, 'DOCTOR_NOT_FOUND');
   }
@@ -93,12 +102,16 @@ export async function getDoctorAnalytics(doctorProfileId: string): Promise<Docto
     doctorId: doctor._id,
     status: { $ne: 'held' },
   })
+    .select(
+      'appointmentCode status paymentStatus paymentMethodType consultationFee date timeSlot scheduledStartUtc visitType patientId'
+    )
     .sort({ scheduledStartUtc: -1 })
     .lean();
 
   const todayList: AnalyticsAppointmentRow[] = [];
   const last7List: AnalyticsAppointmentRow[] = [];
   const thisMonthList: AnalyticsAppointmentRow[] = [];
+  const byDateMap = new Map<string, AnalyticsAppointmentRow[]>();
 
   for (const appt of allAppointments) {
     if (appt.date === todayStr) {
@@ -106,6 +119,12 @@ export async function getDoctorAnalytics(doctorProfileId: string): Promise<Docto
     }
     if (appt.date >= last7StartStr && appt.date <= todayStr) {
       last7List.push(appt);
+      const dayBucket = byDateMap.get(appt.date);
+      if (dayBucket) {
+        dayBucket.push(appt);
+      } else {
+        byDateMap.set(appt.date, [appt]);
+      }
     }
     if (appt.date.startsWith(currentMonthPrefix)) {
       thisMonthList.push(appt);
@@ -126,11 +145,11 @@ export async function getDoctorAnalytics(doctorProfileId: string): Promise<Docto
       ? Math.round(allTime.grossEarnings / allTime.paidBookingsCount)
       : doctor.consultationFee;
 
-  // Build 7-day ascending trend series
+  // Build 7-day ascending trend series in O(1) lookup per day
   const dailyTrend: DoctorAnalyticsDailyPointDTO[] = [];
   for (let offset = -6; offset <= 0; offset += 1) {
     const dayDate = addDaysToDateStr(todayStr, offset);
-    const dayAppts = allAppointments.filter((a) => a.date === dayDate);
+    const dayAppts = byDateMap.get(dayDate) ?? [];
     const dayWindow = accumulateAnalyticsWindow(dayAppts);
     dailyTrend.push({
       date: dayDate,
@@ -183,7 +202,7 @@ export async function getDoctorAnalytics(doctorProfileId: string): Promise<Docto
     };
   });
 
-  return {
+  const analyticsPayload: DoctorAnalyticsDTO = {
     doctorId: doctor._id.toString(),
     clinicTimezone,
     currency: doctor.currency || 'INR',
@@ -197,4 +216,7 @@ export async function getDoctorAnalytics(doctorProfileId: string): Promise<Docto
     dailyTrend,
     recentLedger,
   };
+
+  await cacheManager.setJson(cacheKey, analyticsPayload, 15_000);
+  return analyticsPayload;
 }

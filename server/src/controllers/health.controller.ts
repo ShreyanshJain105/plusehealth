@@ -8,6 +8,7 @@ export function getHealth(_req: AuthenticatedRequest, res: Response): void {
   const database = getDatabaseHealth();
   const status = database.connected ? 'ok' : 'degraded';
 
+  res.setHeader('Cache-Control', 'no-store');
   sendSuccess(
     res,
     {

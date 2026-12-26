@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
   Building2,
@@ -48,6 +49,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { UserAvatar } from '@/components/UserAvatar';
 import { useLogoutMutation } from '@/hooks/usePulseHealthQueries';
+import { prefetchDestination } from '@/lib/prefetch';
 import { COMMON_TIMEZONES, cn, getBrowserTimezone } from '@/lib/utils';
 import { useAuthStore } from '@/stores/authStore';
 import { useUiStore } from '@/stores/uiStore';
@@ -113,6 +115,7 @@ function isNavItemActive(pathname: string, search: string, to: string): boolean 
 export function Navbar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const theme = useUiStore((s) => s.theme);
   const toggleTheme = useUiStore((s) => s.toggleTheme);
@@ -172,6 +175,8 @@ export function Navbar() {
                 <Link
                   key={item.to}
                   to={item.to}
+                  onMouseEnter={() => prefetchDestination(item.to, queryClient)}
+                  onFocus={() => prefetchDestination(item.to, queryClient)}
                   className={cn(
                     'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
                     active

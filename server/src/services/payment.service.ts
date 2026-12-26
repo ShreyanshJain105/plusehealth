@@ -89,19 +89,51 @@ export function detectCardBrand(digits: string): string {
   return 'Card';
 }
 
-async function hydratePaymentIntents(docs: IPaymentIntent[]): Promise<PaymentIntentDTO[]> {
+type HydratablePaymentIntent = Pick<
+  IPaymentIntent,
+  | 'intentId'
+  | 'clientSecret'
+  | 'patientId'
+  | 'doctorId'
+  | 'appointmentId'
+  | 'amount'
+  | 'currency'
+  | 'status'
+  | 'paymentMethodType'
+  | 'paymentMethodDetails'
+  | 'transactionReference'
+  | 'receiptNumber'
+  | 'failureReason'
+  | 'paidAt'
+  | 'refundedAt'
+  | 'refundAmount'
+  | 'refundReference'
+  | 'webhookEvents'
+  | 'createdAt'
+  | 'updatedAt'
+> & { _id: mongoose.Types.ObjectId };
+
+async function hydratePaymentIntents(
+  docs: ReadonlyArray<HydratablePaymentIntent>
+): Promise<PaymentIntentDTO[]> {
   if (docs.length === 0) return [];
 
   const patientIds = [...new Set(docs.map((d) => d.patientId.toString()))];
   const doctorIds = [...new Set(docs.map((d) => d.doctorId.toString()))];
 
   const [patients, doctors] = await Promise.all([
-    User.find({ _id: { $in: patientIds } }).lean(),
-    DoctorProfile.find({ _id: { $in: doctorIds } }).lean(),
+    User.find({ _id: { $in: patientIds } })
+      .select('firstName lastName')
+      .lean(),
+    DoctorProfile.find({ _id: { $in: doctorIds } })
+      .select('userId specialty')
+      .lean(),
   ]);
 
   const docUserIds = [...new Set(doctors.map((d) => d.userId.toString()))];
-  const docUsers = await User.find({ _id: { $in: docUserIds } }).lean();
+  const docUsers = await User.find({ _id: { $in: docUserIds } })
+    .select('firstName lastName')
+    .lean();
 
   const patientMap = new Map(patients.map((u) => [u._id.toString(), u]));
   const doctorMap = new Map(doctors.map((d) => [d._id.toString(), d]));
@@ -454,7 +486,7 @@ export async function listPaymentIntentsForActor(
     query.doctorId = dp._id;
   }
 
-  const docs = await PaymentIntent.find(query).sort({ createdAt: -1 }).limit(150);
+  const docs = await PaymentIntent.find(query).sort({ createdAt: -1 }).limit(150).lean();
   return hydratePaymentIntents(docs);
 }
 

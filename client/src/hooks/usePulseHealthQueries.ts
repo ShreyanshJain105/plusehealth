@@ -292,26 +292,30 @@ export interface DoctorsQueryResult {
   };
 }
 
-export function useDoctorsQuery(filters: DoctorsFilterParams = {}, enabled = true) {
+export async function fetchDoctorsDirectory(
+  filters: DoctorsFilterParams = {}
+): Promise<DoctorsQueryResult> {
   const params = cleanQueryParams({
     verifiedOnly: 'true',
     ...filters,
   });
+  const res = await api.get<ApiSuccessResponse<DoctorProfileDTO[]>>('/doctors', { params });
+  const meta = (res.data.meta ?? {}) as { specialties?: string[]; total?: number };
+  return {
+    doctors: res.data.data,
+    meta: {
+      specialties: Array.isArray(meta.specialties) ? meta.specialties : [],
+      total: typeof meta.total === 'number' ? meta.total : res.data.data.length,
+    },
+  };
+}
 
+export function useDoctorsQuery(filters: DoctorsFilterParams = {}, enabled = true) {
   return useQuery({
     queryKey: pulseKeys.doctors(filters),
-    queryFn: async (): Promise<DoctorsQueryResult> => {
-      const res = await api.get<ApiSuccessResponse<DoctorProfileDTO[]>>('/doctors', { params });
-      const meta = (res.data.meta ?? {}) as { specialties?: string[]; total?: number };
-      return {
-        doctors: res.data.data,
-        meta: {
-          specialties: Array.isArray(meta.specialties) ? meta.specialties : [],
-          total: typeof meta.total === 'number' ? meta.total : res.data.data.length,
-        },
-      };
-    },
+    queryFn: () => fetchDoctorsDirectory(filters),
     enabled,
+    staleTime: 60_000,
   });
 }
 
@@ -400,6 +404,7 @@ export function useDoctorAnalyticsQuery(enabled = true) {
       return res.data.data;
     },
     enabled,
+    staleTime: 30_000,
   });
 }
 

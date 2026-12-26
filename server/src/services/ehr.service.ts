@@ -73,13 +73,21 @@ export async function hydratePrescriptions(docs: IPrescription[]): Promise<Presc
   const doctorIds = [...new Set(docs.map((d) => d.doctorId.toString()))];
 
   const [patientUsers, patientProfiles, doctorProfiles] = await Promise.all([
-    User.find({ _id: { $in: patientIds } }).lean(),
-    PatientProfile.find({ userId: { $in: patientIds } }).lean(),
-    DoctorProfile.find({ _id: { $in: doctorIds } }).lean(),
+    User.find({ _id: { $in: patientIds } })
+      .select('firstName lastName email')
+      .lean(),
+    PatientProfile.find({ userId: { $in: patientIds } })
+      .select('userId dateOfBirth gender bloodGroup')
+      .lean(),
+    DoctorProfile.find({ _id: { $in: doctorIds } })
+      .select('userId specialty licenseNumber qualifications clinicAddress')
+      .lean(),
   ]);
 
   const doctorUserIds = [...new Set(doctorProfiles.map((d) => d.userId.toString()))];
-  const doctorUsers = await User.find({ _id: { $in: doctorUserIds } }).lean();
+  const doctorUsers = await User.find({ _id: { $in: doctorUserIds } })
+    .select('firstName lastName')
+    .lean();
 
   const pUserMap = new Map(patientUsers.map((u) => [u._id.toString(), u]));
   const pProfileMap = new Map(patientProfiles.map((p) => [p.userId.toString(), p]));

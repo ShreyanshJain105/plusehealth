@@ -11,7 +11,7 @@ interface Spatial3DCardProps {
 
 /**
  * Interactive hardware-accelerated 3D perspective card with cursor-tracked specular sheen.
- * Falls back smoothly to flat mode when prefers-reduced-motion is enabled.
+ * Caches bounding rect on pointerenter to eliminate layout reflows during pointermove.
  */
 export function Spatial3DCard({
   children,
@@ -21,6 +21,7 @@ export function Spatial3DCard({
 }: Spatial3DCardProps) {
   const shouldReduceMotion = useReducedMotion();
   const cardRef = React.useRef<HTMLDivElement | null>(null);
+  const rectRef = React.useRef<DOMRect | null>(null);
 
   const rotateXRaw = useMotionValue(0);
   const rotateYRaw = useMotionValue(0);
@@ -35,10 +36,16 @@ export function Spatial3DCard({
 
   const glareBg = useMotionTemplate`radial-gradient(420px circle at ${mouseXPct}% ${mouseYPct}%, color-mix(in srgb, var(--primary) 28%, white) 0%, transparent 72%)`;
 
+  function handlePointerEnter(e: React.PointerEvent<HTMLDivElement>) {
+    if (shouldReduceMotion || e.pointerType === 'touch') return;
+    rectRef.current = cardRef.current?.getBoundingClientRect() ?? null;
+  }
+
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (shouldReduceMotion || e.pointerType === 'touch') return;
-    const rect = cardRef.current?.getBoundingClientRect();
+    const rect = rectRef.current ?? cardRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
+    rectRef.current = rect;
 
     const px = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
     const py = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
@@ -51,6 +58,7 @@ export function Spatial3DCard({
   }
 
   function handlePointerLeave() {
+    rectRef.current = null;
     rotateXRaw.set(0);
     rotateYRaw.set(0);
     glareStrength.set(0);
@@ -60,6 +68,7 @@ export function Spatial3DCard({
     <div className="spatial-stage h-full">
       <motion.div
         ref={cardRef}
+        onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         style={

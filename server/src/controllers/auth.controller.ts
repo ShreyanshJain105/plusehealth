@@ -133,13 +133,49 @@ export async function resetPassword(req: AuthenticatedRequest, res: Response): P
   sendSuccess(res, { reset: true }, { message: 'Password updated successfully.' });
 }
 
+export async function session(req: AuthenticatedRequest, res: Response): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+
+  if (req.auth) {
+    try {
+      const bundle = await getCurrentUserSession(req.auth.userId);
+      sendSuccess(res, bundle);
+      return;
+    } catch {
+      clearAuthCookies(res);
+    }
+  }
+
+  const refreshToken =
+    (typeof req.cookies?.refreshToken === 'string' && req.cookies.refreshToken.trim()) || '';
+
+  if (!refreshToken) {
+    sendSuccess(res, null);
+    return;
+  }
+
+  try {
+    const result = await rotateRefreshToken(refreshToken, getRequestContext(req));
+    setAuthCookies(res, result.tokens);
+    sendSuccess(res, {
+      user: result.user,
+      doctorProfile: result.doctorProfile,
+      patientProfile: result.patientProfile,
+    });
+  } catch {
+    clearAuthCookies(res);
+    sendSuccess(res, null);
+  }
+}
+
 export async function me(req: AuthenticatedRequest, res: Response): Promise<void> {
   if (!req.auth) {
     throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
   }
 
-  const session = await getCurrentUserSession(req.auth.userId);
-  sendSuccess(res, session);
+  res.setHeader('Cache-Control', 'no-store');
+  const current = await getCurrentUserSession(req.auth.userId);
+  sendSuccess(res, current);
 }
 
 export async function updateProfile(req: AuthenticatedRequest, res: Response): Promise<void> {

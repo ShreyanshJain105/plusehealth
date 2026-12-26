@@ -25,9 +25,9 @@ interface ProjectedPoint {
 /**
  * Site-wide multi-layered 3D architectural healthcare backdrop:
  * - Volumetric aurora orbs + architectural perspective mesh
- * - Perspective-projected 3D biometric neural lattice canvas with cursor parallax
+ * - Perspective-projected 3D biometric neural lattice canvas with squared-distance culling & visibility pausing
  */
-export function AmbientClinicalBackdrop() {
+export const AmbientClinicalBackdrop = React.memo(function AmbientClinicalBackdrop() {
   const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
   const shouldReduceMotion = useReducedMotion();
 
@@ -35,7 +35,7 @@ export function AmbientClinicalBackdrop() {
     const canvas = canvasRef.current;
     if (!canvas || shouldReduceMotion) return;
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
     let animationId = 0;
@@ -45,12 +45,23 @@ export function AmbientClinicalBackdrop() {
     let targetMouseY = 0;
     let currentMouseX = 0;
     let currentMouseY = 0;
+    let isDark = document.documentElement.classList.contains('dark');
 
-    const NODE_COUNT = width < 768 ? 22 : 40;
+    const themeObserver = new MutationObserver(() => {
+      isDark = document.documentElement.classList.contains('dark');
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+
+    const lowCoreDevice = (navigator.hardwareConcurrency || 4) <= 2;
+    const NODE_COUNT = width < 768 || lowCoreDevice ? 20 : 38;
     const SPREAD_X = 520;
     const SPREAD_Y = 340;
     const SPREAD_Z = 340;
     const LINK_DISTANCE = 195;
+    const LINK_DISTANCE_SQ = LINK_DISTANCE * LINK_DISTANCE;
     const FOV = 620;
 
     const nodes: Point3D[] = Array.from({ length: NODE_COUNT }, (_, idx) => ({
@@ -86,6 +97,7 @@ export function AmbientClinicalBackdrop() {
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
 
     let time = 0;
+    const projected: ProjectedPoint[] = [];
 
     function renderFrame() {
       if (!ctx) return;
@@ -98,7 +110,6 @@ export function AmbientClinicalBackdrop() {
       currentMouseX += (targetMouseX - currentMouseX) * 0.04;
       currentMouseY += (targetMouseY - currentMouseY) * 0.04;
 
-      const isDark = document.documentElement.classList.contains('dark');
       const primaryRgb = isDark ? '45, 212, 191' : '15, 118, 110';
       const cyanRgb = isDark ? '34, 211, 238' : '8, 145, 178';
 
@@ -111,7 +122,7 @@ export function AmbientClinicalBackdrop() {
       const cosX = Math.cos(angleX);
       const sinX = Math.sin(angleX);
 
-      const projected: ProjectedPoint[] = [];
+      projected.length = 0;
 
       for (const n of nodes) {
         n.x += n.vx;
@@ -122,7 +133,6 @@ export function AmbientClinicalBackdrop() {
         if (n.y > SPREAD_Y || n.y < -SPREAD_Y) n.vy *= -1;
         if (n.z > SPREAD_Z || n.z < -SPREAD_Z) n.vz *= -1;
 
-        // 3D rotation Y then X
         const rx = n.x * cosY - n.z * sinY;
         const rz1 = n.z * cosY + n.x * sinY;
         const ry = n.y * cosX - rz1 * sinX;
@@ -147,15 +157,16 @@ export function AmbientClinicalBackdrop() {
         });
       }
 
-      // Draw 3D spatial lattice edges + occasional pulse photon
+      // Cull non-connected pairs in squared space before calling Math.sqrt
       for (let i = 0; i < projected.length; i++) {
         const a = projected[i];
         for (let j = i + 1; j < projected.length; j++) {
           const b = projected[j];
           const dx = a.sx - b.sx;
           const dy = a.sy - b.sy;
-          const dist = Math.hypot(dx, dy);
-          if (dist < LINK_DISTANCE) {
+          const distSq = dx * dx + dy * dy;
+          if (distSq < LINK_DISTANCE_SQ) {
+            const dist = Math.sqrt(distSq);
             const strength = 1 - dist / LINK_DISTANCE;
             const lineAlpha = strength * Math.min(a.alpha, b.alpha) * (isDark ? 0.34 : 0.24);
             ctx.beginPath();
@@ -178,7 +189,6 @@ export function AmbientClinicalBackdrop() {
         }
       }
 
-      // Draw back-to-front 3D nodes
       projected.sort((p1, p2) => p2.z - p1.z);
       for (const p of projected) {
         const pulse = 0.8 + 0.25 * Math.sin(time * 2.6 + p.pulseOffset);
@@ -202,6 +212,7 @@ export function AmbientClinicalBackdrop() {
     animationId = window.requestAnimationFrame(renderFrame);
 
     return () => {
+      themeObserver.disconnect();
       window.cancelAnimationFrame(animationId);
       window.removeEventListener('resize', updateCanvasSize);
       window.removeEventListener('pointermove', handlePointerMove);
@@ -213,7 +224,6 @@ export function AmbientClinicalBackdrop() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none"
     >
-      {/* Volumetric Aurora Orbs */}
       <div
         className="animate-aurora-slow absolute -top-44 -left-36 h-[560px] w-[560px] rounded-full opacity-55 blur-3xl dark:opacity-35"
         style={{
@@ -236,7 +246,6 @@ export function AmbientClinicalBackdrop() {
         }}
       />
 
-      {/* Subtle architectural perspective floor plane at bottom */}
       <div
         className="absolute inset-x-0 bottom-0 h-[38vh] opacity-40 dark:opacity-30"
         style={{
@@ -250,8 +259,7 @@ export function AmbientClinicalBackdrop() {
         }}
       />
 
-      {/* Live 3D Biometric Neural Canvas */}
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
     </div>
   );
-}
+});

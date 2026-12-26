@@ -51,13 +51,17 @@ async function hydrateAppointments(docs: IAppointment[]): Promise<AppointmentDTO
   const doctorIds = [...new Set(docs.map((d) => d.doctorId.toString()))];
 
   const [patientUsers, patientProfiles, doctorProfiles] = await Promise.all([
-    User.find({ _id: { $in: patientIds } }).lean(),
+    User.find({ _id: { $in: patientIds } })
+      .select('firstName lastName email phone avatarUrl')
+      .lean(),
     PatientProfile.find({ userId: { $in: patientIds } }).lean(),
     DoctorProfile.find({ _id: { $in: doctorIds } }).lean(),
   ]);
 
   const doctorUserIds = [...new Set(doctorProfiles.map((d) => d.userId.toString()))];
-  const doctorUsers = await User.find({ _id: { $in: doctorUserIds } }).lean();
+  const doctorUsers = await User.find({ _id: { $in: doctorUserIds } })
+    .select('firstName lastName email phone avatarUrl')
+    .lean();
 
   const patientUserMap = new Map(patientUsers.map((u) => [u._id.toString(), u]));
   const patientProfileMap = new Map(patientProfiles.map((p) => [p.userId.toString(), p]));

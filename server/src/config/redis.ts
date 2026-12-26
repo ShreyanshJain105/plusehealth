@@ -6,6 +6,8 @@ interface MemoryEntry {
   expiresAt: number | null;
 }
 
+const MAX_MEMORY_CACHE_ENTRIES = 2000;
+
 class InMemoryRedisFallback {
   private store = new Map<string, MemoryEntry>();
   private locks = new Map<string, { token: string; expiresAt: number }>();
@@ -17,12 +19,33 @@ class InMemoryRedisFallback {
     }
   }
 
+  purgeExpiredEntries(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.store.entries()) {
+      if (entry.expiresAt !== null && entry.expiresAt <= now) {
+        this.store.delete(key);
+      }
+    }
+    for (const [lockKey, lock] of this.locks.entries()) {
+      if (lock.expiresAt <= now) {
+        this.locks.delete(lockKey);
+      }
+    }
+  }
+
   async get(key: string): Promise<string | null> {
     this.purgeIfExpired(key);
     return this.store.get(key)?.value ?? null;
   }
 
   async set(key: string, value: string, ttlMs?: number): Promise<void> {
+    if (this.store.size >= MAX_MEMORY_CACHE_ENTRIES) {
+      this.purgeExpiredEntries();
+      if (this.store.size >= MAX_MEMORY_CACHE_ENTRIES) {
+        const oldestKey = this.store.keys().next().value;
+        if (oldestKey !== undefined) this.store.delete(oldestKey);
+      }
+    }
     this.store.set(key, {
       value,
       expiresAt: ttlMs ? Date.now() + ttlMs : null,
@@ -76,8 +99,16 @@ class CacheAndLockManager {
   private redisClient: Redis | null = null;
   private redisReady = false;
   private memory = new InMemoryRedisFallback();
+  private sweepInterval: NodeJS.Timeout | null = null;
 
   async initialize(): Promise<void> {
+    if (!this.sweepInterval) {
+      this.sweepInterval = setInterval(() => {
+        this.memory.purgeExpiredEntries();
+      }, 60_000);
+      this.sweepInterval.unref();
+    }
+
     const url = env.REDIS_URL?.trim();
     if (!url) {
       if (env.NODE_ENV !== 'test') {
@@ -159,10 +190,20 @@ class CacheAndLockManager {
   async delByPrefix(prefix: string): Promise<void> {
     if (this.redisReady && this.redisClient) {
       try {
-        const keys = await this.redisClient.keys(`${prefix}*`);
-        if (keys.length > 0) {
-          await this.redisClient.del(...keys);
-        }
+        let cursor = '0';
+        do {
+          const [nextCursor, keys] = await this.redisClient.scan(
+            cursor,
+            'MATCH',
+            `${prefix}*`,
+            'COUNT',
+            100
+          );
+          cursor = nextCursor;
+          if (keys.length > 0) {
+            await this.redisClient.unlink(...keys);
+          }
+        } while (cursor !== '0');
         return;
       } catch {
         // Fallback below
@@ -196,6 +237,10 @@ class CacheAndLockManager {
   }
 
   async shutdown(): Promise<void> {
+    if (this.sweepInterval) {
+      clearInterval(this.sweepInterval);
+      this.sweepInterval = null;
+    }
     this.memory.clearAll();
     if (this.redisClient) {
       try {

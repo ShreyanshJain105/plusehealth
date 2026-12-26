@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import mongoose from 'mongoose';
 import { AppError } from '../config/db.js';
+import { cacheManager } from '../config/redis.js';
 import {
   Appointment,
   AuditLog,
@@ -25,43 +26,70 @@ function escapeRegex(value: string): string {
 }
 
 export async function getAdminMetrics(_req: AuthenticatedRequest, res: Response): Promise<void> {
+  const cacheKey = 'admin:metrics';
+  const cached = await cacheManager.getJson<AdminMetricsDTO>(cacheKey);
+  if (cached) {
+    sendSuccess(res, cached);
+    return;
+  }
+
   const todayUtc = new Date().toISOString().slice(0, 10);
   const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-  const [
-    totalUsers,
-    totalPatients,
-    totalDoctors,
-    verifiedDoctors,
-    pendingDoctors,
-    statusAgg,
-    totalPrescriptions,
-    todayAppointments,
-    revenueAgg,
-    recentAuditFailures,
-  ] = await Promise.all([
-    User.countDocuments(),
-    User.countDocuments({ role: 'patient' }),
-    DoctorProfile.countDocuments(),
-    DoctorProfile.countDocuments({ verificationStatus: 'verified' }),
-    DoctorProfile.countDocuments({ verificationStatus: 'pending' }),
-    Appointment.aggregate<{ _id: AppointmentStatus; count: number }>([
-      { $group: { _id: '$status', count: { $sum: 1 } } },
-    ]),
-    Prescription.countDocuments(),
-    Appointment.countDocuments({
-      date: todayUtc,
-      status: { $in: ['pending', 'confirmed', 'completed'] },
-    }),
-    Appointment.aggregate<{ total: number }>([
-      { $match: { status: { $in: ['pending', 'confirmed', 'completed'] } } },
-      { $group: { _id: null, total: { $sum: '$consultationFee' } } },
-    ]),
-    AuditLog.countDocuments({
-      outcome: { $in: ['failure', 'blocked'] },
-      createdAt: { $gte: last24h },
-    }),
-  ]);
+  const [userStats, doctorStats, appointmentFacet, totalPrescriptions, recentAuditFailures] =
+    await Promise.all([
+      User.aggregate<{ _id: string; count: number }>([
+        { $group: { _id: '$role', count: { $sum: 1 } } },
+      ]),
+      DoctorProfile.aggregate<{ _id: VerificationStatus; count: number }>([
+        { $group: { _id: '$verificationStatus', count: { $sum: 1 } } },
+      ]),
+      Appointment.aggregate<{
+        byStatus: Array<{ _id: AppointmentStatus; count: number }>;
+        todayCount: Array<{ count: number }>;
+        revenue: Array<{ total: number }>;
+      }>([
+        {
+          $facet: {
+            byStatus: [{ $group: { _id: '$status', count: { $sum: 1 } } }],
+            todayCount: [
+              {
+                $match: {
+                  date: todayUtc,
+                  status: { $in: ['pending', 'confirmed', 'completed'] },
+                },
+              },
+              { $count: 'count' },
+            ],
+            revenue: [
+              { $match: { status: { $in: ['pending', 'confirmed', 'completed'] } } },
+              { $group: { _id: null, total: { $sum: '$consultationFee' } } },
+            ],
+          },
+        },
+      ]),
+      Prescription.countDocuments(),
+      AuditLog.countDocuments({
+        outcome: { $in: ['failure', 'blocked'] },
+        createdAt: { $gte: last24h },
+      }),
+    ]);
+
+  let totalUsers = 0;
+  let totalPatients = 0;
+  for (const row of userStats) {
+    totalUsers += row.count;
+    if (row._id === 'patient') totalPatients = row.count;
+  }
+
+  let totalDoctors = 0;
+  let verifiedDoctors = 0;
+  let pendingDoctors = 0;
+  for (const row of doctorStats) {
+    totalDoctors += row.count;
+    if (row._id === 'verified') verifiedDoctors = row.count;
+    if (row._id === 'pending') pendingDoctors = row.count;
+  }
 
   const appointmentsByStatus: Record<AppointmentStatus, number> = {
     held: 0,
@@ -71,7 +99,8 @@ export async function getAdminMetrics(_req: AuthenticatedRequest, res: Response)
     cancelled: 0,
   };
 
-  for (const row of statusAgg) {
+  const facetRow = appointmentFacet[0];
+  for (const row of facetRow?.byStatus ?? []) {
     if (row._id in appointmentsByStatus) {
       appointmentsByStatus[row._id] = row.count;
     }
@@ -85,11 +114,12 @@ export async function getAdminMetrics(_req: AuthenticatedRequest, res: Response)
     pendingDoctors,
     appointmentsByStatus,
     totalPrescriptions,
-    todayAppointments,
-    revenueProjected: revenueAgg[0]?.total ?? 0,
+    todayAppointments: facetRow?.todayCount?.[0]?.count ?? 0,
+    revenueProjected: facetRow?.revenue?.[0]?.total ?? 0,
     recentAuditFailures,
   };
 
+  await cacheManager.setJson(cacheKey, metrics, 15_000);
   sendSuccess(res, metrics);
 }
 
@@ -102,7 +132,9 @@ export async function listAdminDoctors(req: AuthenticatedRequest, res: Response)
 
   const doctors = await DoctorProfile.find(filter).sort({ createdAt: -1 }).lean();
   const userIds = doctors.map((d) => d.userId);
-  const users = await User.find({ _id: { $in: userIds } }).lean();
+  const users = await User.find({ _id: { $in: userIds } })
+    .select('firstName lastName email phone avatarUrl timezone role isActive')
+    .lean();
   const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
   const payload = doctors.map((doc) =>
@@ -141,7 +173,9 @@ export async function verifyDoctor(req: AuthenticatedRequest, res: Response): Pr
   await doctor.save();
   await invalidateDoctorScheduleCache(doctor._id.toString());
 
-  const user = await User.findById(doctor.userId).lean();
+  const user = await User.findById(doctor.userId)
+    .select('firstName lastName email phone avatarUrl timezone role isActive')
+    .lean();
 
   await recordAuditLog({
     actorId: req.auth.userId,

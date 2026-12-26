@@ -142,7 +142,11 @@ export async function invalidateDoctorScheduleCache(doctorId: string, date?: str
   } else {
     await cacheManager.delByPrefix(`schedule:${doctorId}:`);
   }
-  await cacheManager.delByPrefix('doctors:list:');
+  await Promise.all([
+    cacheManager.delByPrefix('doctors:list:'),
+    cacheManager.del(`doctor:analytics:${doctorId}`),
+    cacheManager.del('admin:metrics'),
+  ]);
 }
 
 export function buildRawSlotsForShift(
@@ -179,15 +183,28 @@ export function buildRawSlotsForShift(
 export async function getDoctorScheduleForDate(
   doctorId: string,
   dateStr: string,
-  currentUserId?: string
+  currentUserId?: string,
+  options?: {
+    preloadedDoctor?: Pick<
+      IDoctorProfile,
+      '_id' | 'timezone' | 'workingShifts' | 'blockedDates' | 'slotDurationMinutes' | 'bufferMinutes'
+    >;
+    skipHoldSweep?: boolean;
+  }
 ): Promise<DoctorScheduleDayDTO> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
     throw new AppError('Date must be formatted as YYYY-MM-DD.', 400, 'INVALID_DATE');
   }
 
-  await sweepExpiredHolds(doctorId);
+  if (!options?.skipHoldSweep) {
+    await sweepExpiredHolds(doctorId);
+  }
 
-  const doctor = await DoctorProfile.findById(doctorId).lean();
+  const doctor =
+    options?.preloadedDoctor ??
+    (await DoctorProfile.findById(doctorId)
+      .select('timezone workingShifts blockedDates slotDurationMinutes bufferMinutes')
+      .lean());
   if (!doctor) {
     throw new AppError('Doctor profile not found.', 404, 'DOCTOR_NOT_FOUND');
   }
@@ -319,23 +336,104 @@ export async function findNextAvailableSlotForDoctor(
 ): Promise<{ date: string; timeSlot: string; isoStartUtc: string } | null> {
   const doctorId = doctor._id.toString();
   const todayInClinic = getDatePartsInTimezone(new Date(), doctor.timezone).dateStr;
+  const blockedSet = new Set(doctor.blockedDates ?? []);
+  const shiftByWeekday = new Map(doctor.workingShifts.map((s) => [s.dayOfWeek, s]));
+
+  // Pre-filter candidate working dates before touching MongoDB
+  const candidateDays: Array<{
+    date: string;
+    rawSlots: Array<{ timeSlot: string; endTime: string; isBreak: boolean }>;
+  }> = [];
 
   for (let offset = 0; offset < horizonDays; offset += 1) {
     const candidateDate = addDaysToDateStr(todayInClinic, offset);
-    if (doctor.blockedDates?.includes(candidateDate)) continue;
+    if (blockedSet.has(candidateDate)) continue;
 
-    const schedule = await getDoctorScheduleForDate(doctorId, candidateDate);
-    const firstOpen = schedule.slots.find(
-      (s) => s.status === 'available' || s.status === 'fast-filling'
+    const noonUtc = zonedDateTimeToUtc(candidateDate, '12:00', doctor.timezone);
+    const { weekday } = getDatePartsInTimezone(noonUtc, doctor.timezone);
+    const shift = shiftByWeekday.get(weekday);
+    const rawSlots = buildRawSlotsForShift(
+      shift,
+      doctor.slotDurationMinutes || 30,
+      doctor.bufferMinutes || 0
     );
-    if (firstOpen) {
-      return {
-        date: candidateDate,
-        timeSlot: firstOpen.timeSlot,
-        isoStartUtc: firstOpen.isoStartUtc,
-      };
+    if (rawSlots.some((s) => !s.isBreak)) {
+      candidateDays.push({ date: candidateDate, rawSlots });
     }
   }
+
+  if (candidateDays.length === 0) return null;
+
+  await sweepExpiredHolds(doctorId);
+
+  // Batch-check which candidate dates aren't yet cached, and load all uncached days in ONE query
+  const candidateDates = candidateDays.map((d) => d.date);
+  const cachedByDate = new Map<string, Set<string>>();
+  const missingDates: string[] = [];
+
+  await Promise.all(
+    candidateDates.map(async (date) => {
+      const cached = await cacheManager.getJson<Array<{ timeSlot: string }>>(
+        `schedule:${doctorId}:${date}`
+      );
+      if (cached) {
+        cachedByDate.set(date, new Set(cached.map((c) => c.timeSlot)));
+      } else {
+        missingDates.push(date);
+      }
+    })
+  );
+
+  if (missingDates.length > 0) {
+    const activeDocs = await Appointment.find({
+      doctorId,
+      date: { $in: missingDates },
+      status: { $in: ['held', 'pending', 'confirmed', 'completed'] },
+    })
+      .select('date timeSlot status patientId holdExpiresAt')
+      .lean();
+
+    const grouped = new Map<
+      string,
+      Array<{ timeSlot: string; status: string; patientId: string; holdExpiresAt?: string }>
+    >();
+    for (const date of missingDates) {
+      grouped.set(date, []);
+    }
+    for (const doc of activeDocs) {
+      grouped.get(doc.date)?.push({
+        timeSlot: doc.timeSlot,
+        status: doc.status,
+        patientId: doc.patientId.toString(),
+        holdExpiresAt: doc.holdExpiresAt?.toISOString(),
+      });
+    }
+
+    await Promise.all(
+      missingDates.map(async (date) => {
+        const list = grouped.get(date) ?? [];
+        cachedByDate.set(date, new Set(list.map((c) => c.timeSlot)));
+        await cacheManager.setJson(`schedule:${doctorId}:${date}`, list, 15_000);
+      })
+    );
+  }
+
+  const nowMs = Date.now();
+  for (const day of candidateDays) {
+    const occupiedSet = cachedByDate.get(day.date) ?? new Set<string>();
+    for (const slot of day.rawSlots) {
+      if (slot.isBreak || occupiedSet.has(slot.timeSlot)) continue;
+      const startUtc = zonedDateTimeToUtc(day.date, slot.timeSlot, doctor.timezone);
+      if (startUtc.getTime() > nowMs + 60_000) {
+        return {
+          date: day.date,
+          timeSlot: slot.timeSlot,
+          isoStartUtc: startUtc.toISOString(),
+        };
+      }
+    }
+  }
+
   return null;
 }
 

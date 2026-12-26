@@ -55,15 +55,24 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ isBootstrapping: true });
 
     activeBootstrapPromise = api
-      .get<ApiSuccessResponse<SessionBundle>>('/auth/me')
+      .get<ApiSuccessResponse<SessionBundle | null>>('/auth/session')
       .then((res) => {
         const bundle = res.data.data;
-        set({
-          user: bundle.user,
-          doctorProfile: bundle.doctorProfile ?? null,
-          patientProfile: bundle.patientProfile ?? null,
-          isBootstrapping: false,
-        });
+        if (bundle?.user) {
+          set({
+            user: bundle.user,
+            doctorProfile: bundle.doctorProfile ?? null,
+            patientProfile: bundle.patientProfile ?? null,
+            isBootstrapping: false,
+          });
+        } else {
+          set({
+            user: null,
+            doctorProfile: null,
+            patientProfile: null,
+            isBootstrapping: false,
+          });
+        }
       })
       .catch(() => {
         set({

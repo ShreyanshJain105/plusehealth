@@ -9,6 +9,7 @@ import {
   me,
   refresh,
   resetPassword,
+  session,
   signup,
   updateProfile,
 } from '../controllers/auth.controller.js';
@@ -43,6 +44,7 @@ authRouter.post(
   validateRequest({ body: resetPasswordSchema }),
   asyncHandler(resetPassword)
 );
+authRouter.get('/session', optionalAuth, asyncHandler(session));
 authRouter.get('/me', requireAuth, asyncHandler(me));
 authRouter.patch(
   '/profile',

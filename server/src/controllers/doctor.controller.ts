@@ -59,6 +59,7 @@ export async function listDoctors(req: AuthenticatedRequest, res: Response): Pro
   }>(cacheKey);
 
   if (cached) {
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     sendSuccess(res, cached.doctors, {
       meta: {
         specialties: cached.specialties,
@@ -91,7 +92,9 @@ export async function listDoctors(req: AuthenticatedRequest, res: Response): Pro
   ]);
 
   const userIds = doctorDocs.map((d) => d.userId);
-  const users = await User.find({ _id: { $in: userIds }, isActive: true }).lean();
+  const users = await User.find({ _id: { $in: userIds }, isActive: true })
+    .select('firstName lastName email phone avatarUrl timezone role isActive')
+    .lean();
   const userMap = new Map(users.map((u) => [u._id.toString(), u]));
 
   const searchTerm = query.search?.trim().toLowerCase();
@@ -131,6 +134,7 @@ export async function listDoctors(req: AuthenticatedRequest, res: Response): Pro
     .sort((a, b) => a.localeCompare(b));
 
   await cacheManager.setJson(cacheKey, { doctors, specialties }, 20_000);
+  res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
 
   sendSuccess(res, doctors, {
     meta: {
@@ -148,7 +152,9 @@ export async function getDoctorById(req: AuthenticatedRequest, res: Response): P
   }
 
   const [user, nextAvailableSlot] = await Promise.all([
-    User.findById(doctor.userId).lean(),
+    User.findById(doctor.userId)
+      .select('firstName lastName email phone avatarUrl timezone role isActive')
+      .lean(),
     findNextAvailableSlotForDoctor(doctor),
   ]);
 
@@ -158,16 +164,31 @@ export async function getDoctorById(req: AuthenticatedRequest, res: Response): P
 export async function getDoctorSlots(req: AuthenticatedRequest, res: Response): Promise<void> {
   const doctorId = getParam(req, 'id');
   let dateStr = typeof req.query.date === 'string' ? req.query.date : undefined;
+  let preloadedDoctor:
+    | {
+        _id: import('mongoose').Types.ObjectId;
+        timezone: string;
+        workingShifts: import('../types/contracts.js').WorkingShift[];
+        blockedDates: string[];
+        slotDurationMinutes: number;
+        bufferMinutes: number;
+      }
+    | undefined;
 
   if (!dateStr) {
-    const doctor = await DoctorProfile.findById(doctorId).select('timezone').lean();
+    const doctor = await DoctorProfile.findById(doctorId)
+      .select('timezone workingShifts blockedDates slotDurationMinutes bufferMinutes')
+      .lean();
     if (!doctor) {
       throw new AppError('Doctor profile not found.', 404, 'DOCTOR_NOT_FOUND');
     }
+    preloadedDoctor = doctor;
     dateStr = getDatePartsInTimezone(new Date(), doctor.timezone).dateStr;
   }
 
-  const schedule = await getDoctorScheduleForDate(doctorId, dateStr, req.auth?.userId);
+  const schedule = await getDoctorScheduleForDate(doctorId, dateStr, req.auth?.userId, {
+    preloadedDoctor,
+  });
   sendSuccess(res, schedule);
 }
 

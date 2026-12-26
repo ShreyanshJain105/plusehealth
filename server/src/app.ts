@@ -97,6 +97,8 @@ export function createApp(): Express {
 
   app.use(
     compression({
+      threshold: 1024,
+      level: 6,
       filter: (req, res) => {
         if (req.path.endsWith('/pdf')) return false;
         return compression.filter(req, res);
@@ -126,6 +128,10 @@ export function createApp(): Express {
   app.use('/api/admin', adminRouter);
 
   if (shouldServeClient && clientDistDir) {
+    const assetsDir = path.join(clientDistDir, 'assets');
+    if (fs.existsSync(assetsDir)) {
+      app.use('/assets', express.static(assetsDir, { maxAge: '365d', immutable: true }));
+    }
     app.use(express.static(clientDistDir, { index: false, maxAge: '7d' }));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api') || req.path === '/healthz') {

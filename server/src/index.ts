@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
@@ -26,6 +27,8 @@ async function bootstrap(): Promise<void> {
   const app = createApp();
 
   const holdSweepInterval = setInterval(() => {
+    if (isShuttingDown || mongoose.connection.readyState !== 1) return;
+
     void sweepExpiredHolds().catch((err) => {
       console.warn(
         '[Scheduler] Failed to sweep expired slot holds:',

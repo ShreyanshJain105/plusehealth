@@ -221,7 +221,9 @@ appointmentSchema.index(
 
 appointmentSchema.index({ patientId: 1, scheduledStartUtc: -1 });
 appointmentSchema.index({ doctorId: 1, date: 1, status: 1 });
+appointmentSchema.index({ doctorId: 1, status: 1, scheduledStartUtc: -1 });
 appointmentSchema.index({ status: 1, holdExpiresAt: 1 });
+appointmentSchema.index({ status: 1, scheduledEndUtc: 1 });
 
 export const Appointment: Model<IAppointment> = mongoose.model<IAppointment>(
   'Appointment',
